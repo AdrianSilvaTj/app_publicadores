@@ -247,8 +247,13 @@ function descargarTarjetas() {
     alert("Selecciona año y grupo");
     return;
   }
+  const categorias = [...document.querySelectorAll(".filtro-tarjetas:checked")].map((cb) => cb.value);
+  if (!categorias.length) {
+    alert("Selecciona al menos un tipo de publicador");
+    return;
+  }
 
-  verTarjetasGrupo(grupo, anioServicio);
+  verTarjetasGrupo(grupo, anioServicio, categorias);
 }
 
 function editarFilaServicio(btn) {
@@ -1349,7 +1354,11 @@ async function verTarjetaPublicador(id, anioServicioSeleccionado = null) {
   ventana.document.close();
 }
 
-async function verTarjetasGrupo(grupo, anioServicio) {
+/**
+ * Opens the cards of a group, keeping only the publisher types in `categorias`
+ * (regulares, auxiliares, publicadores, inactivos) by their current status.
+ */
+async function verTarjetasGrupo(grupo, anioServicio, categorias) {
   const ventana = obtenerVentanaTarjetas();
 
   if (!ventana) {
@@ -1393,13 +1402,28 @@ async function verTarjetasGrupo(grupo, anioServicio) {
   // Contenido
   let publicadores = JSON.parse(
     localStorage.getItem("firebase_publicadores") || "[]",
-  ).filter((p) => Number(p.grupo) === Number(grupo));
+  ).filter((p) => {
+    if (Number(p.grupo) !== Number(grupo)) return false;
+    const estados = p.estadoEspiritual || [];
+    const auxiliarEnAnio = (p.mesesAuxiliar || []).some((fecha) => {
+      const [anio, mes] = String(fecha).split("-").map(Number);
+      return obtenerAnioServicio(mes, anio) === anioServicio;
+    });
+    const tipo = estados.includes("Inactivo")
+      ? "inactivos"
+      : estados.includes("Precursor regular")
+        ? "regulares"
+        : estados.includes("Precursor auxiliar") || auxiliarEnAnio
+          ? "auxiliares"
+          : "publicadores";
+    return categorias.includes(tipo);
+  });
 
-  publicadores = orderArray(publicadores, "nombre");
+  publicadores = ordenarPublicadoresGrupo(publicadores, Number(grupo));
 
   if (!publicadores.length) {
     ventana.close();
-    alert("No hay publicadores en este grupo");
+    alert("No hay publicadores de los tipos seleccionados en este grupo");
     return;
   }
 
@@ -1434,6 +1458,10 @@ async function verTarjetasGrupo(grupo, anioServicio) {
       <title>Tarjetas Grupo ${grupo}</title>
 
       <link rel="stylesheet" href="../styles/tarjeta.css">
+      <style>
+        .tarjeta + .tarjeta { border-top: 2px solid #999; margin-top: 32px; padding-top: 32px; }
+        .pdf .tarjeta + .tarjeta { border-top: 0; margin-top: 0; padding-top: 0; }
+      </style>
 
       <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     </head>
@@ -1451,6 +1479,7 @@ async function verTarjetasGrupo(grupo, anioServicio) {
       <script>
         function descargar() {
           const el = document.getElementById("contenidoTarjetas");
+          el.classList.add("pdf");
 
           html2pdf().set({
             margin: 10,
@@ -1469,7 +1498,7 @@ async function verTarjetasGrupo(grupo, anioServicio) {
               format: "b5",
               orientation: "landscape"
             }
-          }).from(el).save()
+          }).from(el).save().then(() => el.classList.remove("pdf"))
         }
       </script>
 
