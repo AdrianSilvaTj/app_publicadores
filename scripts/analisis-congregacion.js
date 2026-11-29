@@ -278,7 +278,7 @@ function actualizarTotalesAsistencia() {
     const valores = leerValoresAsistencia(tipo).filter((valor) => valor !== null && Number.isFinite(valor));
     const total = valores.reduce((suma, valor) => suma + valor, 0);
     document.querySelector(`[data-total="${tipo}"]`).textContent = String(total);
-    document.querySelector(`[data-promedio="${tipo}"]`).textContent = valores.length ? (total / valores.length).toFixed(1).replace(/\.0$/, "") : "0";
+    document.querySelector(`[data-promedio="${tipo}"]`).textContent = valores.length ? String(Math.round(total / valores.length)) : "0";
   });
 }
 
@@ -328,7 +328,7 @@ function crearInformeAsistencia(anioServicio, item, registro) {
     const valores = semana(fila.tipo);
     const registrados = valores.filter((valor) => valor !== null && valor !== "" && Number.isFinite(Number(valor))).map(Number);
     const total = registrados.reduce((suma, valor) => suma + valor, 0);
-    const promedio = registrados.length ? (total / registrados.length).toFixed(1).replace(/\.0$/, "") : "";
+    const promedio = registrados.length ? Math.round(total / registrados.length) : "";
     return `<tr><th>${fila.nombre}</th>${valores.map((valor) => `<td>${valor}</td>`).join("")}<td>${registrados.length ? total : ""}</td><td>${promedio}</td></tr>`;
   }).join("");
   const elemento = document.createElement("div");

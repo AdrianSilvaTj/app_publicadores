@@ -154,7 +154,7 @@ async function cargarMenuYScripts() {
       break;
     case "analisis-congregacion":
       await cargarScript(`${raiz}scripts/servicio.js?v=20261128b`);
-      await cargarScript(`${raiz}scripts/analisis-congregacion.js?v=6`);
+      await cargarScript(`${raiz}scripts/analisis-congregacion.js?v=7`);
       break;
     case "historial-acciones":
       await cargarScript(`${raiz}scripts/historial-acciones.js`);
