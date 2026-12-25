@@ -31,8 +31,8 @@ async function activarSeleccionGrupo(grupo) {
     <label for="nuevoGrupo${grupo}" class="me-2">Mover al grupo:</label>
     <select id="nuevoGrupo${grupo}" class="form-select d-inline-block w-auto me-2">
       ${[...Array(grupos).keys()]
-        .map((i) => `<option value="${i + 1}">${i + 1}</option>`)
-        .join("")}
+      .map((i) => `<option value="${i + 1}">${i + 1}</option>`)
+      .join("")}
     </select>
     <button class="btn btn-sm btn-outline-primary" onclick="moverPublicadoresDeGrupo(${grupo})">✔</button>
     <button class="btn btn-sm btn-outline-secondary ms-2" onclick="cancelarSeleccionGrupo(${grupo})">❌</button>
@@ -317,24 +317,37 @@ async function descargarDatosContacto() {
       .filter((pub) => Number(pub.grupo) > 0 && pub.nombre !== "No Aplica");
     const grupos = [...new Set(publicadores.map((pub) => Number(pub.grupo)))].sort((a, b) => a - b);
     const escapar = (valor) => escaparHtml(String(valor || ""));
-    const secciones = grupos.map((grupo) => {
-      const items = publicadores
-        .filter((pub) => Number(pub.grupo) === grupo)
-        .sort((a, b) => (a.nombre || "").localeCompare(b.nombre || ""))
-        .map((pub) => `<div class="contacto"><div class="nombre">${escapar(pub.nombre)}</div><div><i>Teléfono:</i> ${escapar(pub.telefono)}</div><div><i>Dirección:</i> ${escapar(pub.direccion)}</div></div>`)
-        .join("");
-      return `<section><h2>Grupo ${grupo}:</h2>${items}</section>`;
-    }).join("");
-    raiz.style.cssText = "position:fixed;left:-10000px;top:0;width:190mm;background:#fff";
-    raiz.innerHTML = `<div class="datos-contacto"><style>
-      .datos-contacto{font-family:Calibri,Candara,Arial,sans-serif;color:#000;font-size:11pt}
+    raiz.style.cssText = "position:fixed;left:-10000px;top:0;width:196mm;background:#fff";
+    raiz.innerHTML = `<style>
+      .datos-contacto{display:flow-root;width:195.9mm;font-family:Calibri,Candara,Arial,sans-serif;color:#000;font-size:11pt}
       .datos-contacto h1{text-align:center;font-size:16pt;font-weight:bold;margin:0 0 6mm}
       .datos-contacto h2{color:#2e5c9a;font-size:15pt;font-weight:bold;margin:6mm 0 4mm;padding-bottom:1mm;border-bottom:1px solid #555}
       .datos-contacto .contacto{margin-bottom:4mm;font-size:10pt;line-height:1.3}
       .datos-contacto .nombre{font-weight:bold;font-size:12pt}
-    </style><h1>Datos de contacto de los publicadores</h1>${secciones}</div>`;
+    </style>`;
     document.body.append(raiz);
-    await html2pdf()
+    // Fill each page up to the printable height; every group starts on a new one.
+    const altoMaximo = (250 * 96) / 25.4;
+    for (const grupo of grupos) {
+      let pagina;
+      publicadores
+        .filter((pub) => Number(pub.grupo) === grupo)
+        .sort((a, b) => (a.nombre || "").localeCompare(b.nombre || ""))
+        .forEach((pub, i) => {
+          const contacto = `<div class="contacto"><div class="nombre">${escapar(pub.nombre)}</div><div><i>Teléfono:</i> ${escapar(pub.telefono)}</div><div><i>Dirección:</i> ${escapar(pub.direccion)}</div>${pub.notas?.trim() ? `<div><i>Notas:</i> ${escapar(pub.notas.trim()).replace(/\r?\n/g, "<br>")}</div>` : ""}</div>`;
+          pagina?.insertAdjacentHTML("beforeend", contacto);
+          if (pagina && pagina.offsetHeight <= altoMaximo) return;
+          pagina?.lastElementChild.remove();
+          const titulo = grupo === grupos[0] ? "<h1>Datos de contacto de los publicadores</h1>" : "";
+          pagina = document.createElement("div");
+          pagina.className = "datos-contacto";
+          pagina.innerHTML = (i ? "" : `${titulo}<h2>Grupo ${grupo}:</h2>`) + contacto;
+          raiz.append(pagina);
+        });
+    }
+    // One canvas per page: slicing a single tall canvas drifts and cuts text.
+    const [primera, ...resto] = raiz.querySelectorAll(".datos-contacto");
+    let trabajo = html2pdf()
       .set({
         margin: [12, 10],
         filename: `Datos_Contacto_Publicadores_${new Date().toISOString().slice(0, 10)}.pdf`,
@@ -343,8 +356,20 @@ async function descargarDatosContacto() {
         jsPDF: { unit: "mm", format: "letter", orientation: "portrait" },
         pagebreak: { mode: ["css", "legacy"], avoid: [".contacto", "h2"] },
       })
-      .from(raiz.querySelector(".datos-contacto"))
-      .save();
+      .from(primera)
+      .toPdf();
+    for (const pagina of resto) {
+      trabajo = trabajo
+        .get("pdf")
+        .then((pdf) => {
+          pdf.addPage();
+        })
+        .from(pagina)
+        .toContainer()
+        .toCanvas()
+        .toPdf();
+    }
+    await trabajo.save();
     cerrarBanner();
   } catch (error) {
     console.error("Error al generar el listado de contacto:", error);
@@ -368,7 +393,7 @@ async function descargarPublicadoresPorCampos() {
   const gruposEstado = {};
   const gruposPrivilegios = {};
 
-  publicadores = publicadores.filter(p => p.nombre !== "No Aplica" )
+  publicadores = publicadores.filter(p => p.nombre !== "No Aplica")
 
   publicadores.forEach((pub) => {
     const nombre = pub.nombre || "Sin nombre";
@@ -448,7 +473,16 @@ async function descargarPublicadoresPorCampos() {
   XLSX.writeFile(wb, "Pub-por-privilegios.xlsx");
 }
 
-async function editarPublicador(id) {
+/** Switches the publisher modal between read-only view and editable form. */
+function modoModalPublicador(soloLectura, titulo) {
+  document.getElementById("camposPublicador").disabled = soloLectura;
+  document.getElementById("btnEditarPublicador").hidden = !soloLectura;
+  document.getElementById("btnGuardarPublicador").hidden = soloLectura;
+  document.getElementById("btnCerrarPublicador").textContent = soloLectura ? "❌ Cerrar" : "❌ Cancelar";
+  document.getElementById("modalPublicadorLabel").innerText = titulo;
+}
+
+async function verPublicador(id) {
   try {
     // Read from Firestore, not the localStorage cache: a stale cache would overwrite newer data on save.
     const doc = await db.collection("publicadores").doc(id).get();
@@ -460,6 +494,8 @@ async function editarPublicador(id) {
 
     // Guardar ID de edición
     form.setAttribute("data-edicion-id", id);
+    form.reset();
+    document.getElementById("camposPublicador").disabled = false;
 
     // Rellenar campos
     document.getElementById("nombre").value = pub.nombre || "";
@@ -513,8 +549,7 @@ async function editarPublicador(id) {
     });
     controlarDesactivacionPrivilegios();
     // Mostrar el modal
-    document.getElementById("modalPublicadorLabel").innerText =
-      "✏️ Editar publicador";
+    modoModalPublicador(true, "👁 Datos del publicador");
     const modal = new bootstrap.Modal(
       document.getElementById("modalPublicador")
     );
@@ -688,9 +723,11 @@ async function moverPublicadoresDeGrupo(grupoOrigen) {
 }
 
 function nuevoPublicador() {
-  document.getElementById("modalPublicadorLabel").innerText =
-    "➕ Crear nuevo publicador ";
+  modoModalPublicador(false, "➕ Crear nuevo publicador");
+  form.removeAttribute("data-edicion-id");
   form.reset();
+  toggleMesesAuxiliar(document.getElementById("precAuxiliarMes"));
+  controlarDesactivacionPrivilegios();
   const modal = new bootstrap.Modal(document.getElementById("modalPublicador"));
   modal.show();
 }
@@ -710,7 +747,7 @@ function renderFila(pub, index, grupoNumero) {
             ⋮
           </button>
           <ul class="dropdown-menu dropdown-menu-end">
-            <li><button class="dropdown-item" onclick="editarPublicador('${id}')">✏️ Editar</button></li>
+            <li><button class="dropdown-item" onclick="verPublicador('${id}')">👁 Ver</button></li>
             <li><button class="dropdown-item" onclick="asignarSuperGrupo('${id}', ${grupoNumero})">🔶 Superintendente de grupo</button></li>
             <li><button class="dropdown-item" onclick="asignarAuxGrupo('${id}', ${grupoNumero})">🔷 Auxiliar de grupo</button></li>
             <li><hr class="dropdown-divider"></li>
@@ -771,8 +808,8 @@ async function renderPublicadoresPorGrupo(grupos) {
             </thead>
             <tbody>
               ${grupoPublicadores
-                .map((pub, index) => renderFila(pub, index, g))
-                .join("")}
+        .map((pub, index) => renderFila(pub, index, g))
+        .join("")}
             </tbody>
           </table>
         </div>
@@ -809,8 +846,8 @@ async function renderPublicadoresPorGrupo(grupos) {
           </thead>
           <tbody>
             ${grupoPublicadores
-              .map((pub, index) => renderFila(pub, index, 0))
-              .join("")}
+        .map((pub, index) => renderFila(pub, index, 0))
+        .join("")}
           </tbody>
         </table>
       </div>
