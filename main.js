@@ -137,7 +137,7 @@ async function cargarMenuYScripts() {
       await cargarScript(`${raiz}scripts/publicadores.js?v=20261225m`);
       break;
     case "configuracion":
-      await cargarScript(`${raiz}scripts/configuracion.js`);
+      await cargarScript(`${raiz}scripts/configuracion.js?v=20261225`);
       break;
     case "reuniones":
       await cargarScript(`${raiz}scripts/reuniones.js?v=20261225i`);
@@ -157,12 +157,13 @@ async function cargarMenuYScripts() {
     case "analisis-congregacion":
       await cargarScript(`${raiz}scripts/servicio.js?v=20261225f`);
       await cargarScript(`${raiz}scripts/analisis-congregacion.js?v=7`);
+      await cargarScript(`${raiz}scripts/organigrama.js?v=20261225e`);
       break;
     case "historial-acciones":
       await cargarScript(`${raiz}scripts/historial-acciones.js`);
       break;
     case "configuracion":
-      await cargarScript(`${raiz}scripts/configuracion.js`);
+      await cargarScript(`${raiz}scripts/configuracion.js?v=20261225`);
       break;
   }
   return true;

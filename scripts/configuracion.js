@@ -1,16 +1,5 @@
 // 1. Referencia a Firestore
 const formConfig = document.getElementById("formConfiguracion");
-const selects = {
-  coordinador: document.getElementById("coordinador"),
-  secretario: document.getElementById("secretario"),
-  superServicio: document.getElementById("superServicio"),
-  superAtalaya: document.getElementById("superAtalaya"),
-  auxAtalaya: document.getElementById("auxAtalaya"),
-  superReunionVidaMinisterio: document.getElementById("superReunionVidaMinisterio"),
-  encargadoAudioVideo: document.getElementById("encargadoAudioVideo"),
-  encargadoCuentas: document.getElementById("encargadoCuentas"),
-};
-
 async function backupFirebaseDB() {
   const db = firebase.firestore();
   const colecciones = ["publicadores", "configuracion", "reuniones"]; // 🔁 agrega aquí tus colecciones
@@ -44,47 +33,6 @@ async function backupFirebaseDB() {
   mostrarBanner("✅ Backup creado correctamente", "success", false, 4000);
 }
 
-// 2. Cargar publicadores con privilegio "Anciano"
-async function cargarAncianos() {
-  mostrarBanner("Cargando información...", "info", true);
-  try {
-    // Intentar leer desde localStorage
-    const cache = localStorage.getItem("firebase_publicadores");
-    let publicadores = [];
-
-    if (cache) {
-      publicadores = JSON.parse(cache);
-      console.log("✅ Datos cargados desde localStorage.");
-    } else {
-      // Si no hay cache, cargar y guardar
-      publicadores = await actualizarColecciones(["publicadores"], true);
-    }
-
-    const ancianos = publicadores.filter((pub) =>
-      (pub.estadoEspiritual || []).includes("Anciano")
-    );
-    const varonesBautizados = publicadores.filter((pub) =>
-      pub.sexo === "M" && !(pub.estadoEspiritual || []).includes("No bautizado")
-    );
-    function agregarOpciones(selectsDestino, lista) {
-      lista.forEach((doc) => {
-        const option = document.createElement("option");
-        option.value = doc.id; // guardamos el ID del publicador
-        option.textContent = doc.nombre;
-        selectsDestino.forEach((select) => {
-          select.appendChild(option.cloneNode(true));
-        });
-      });
-    }
-    agregarOpciones([selects.coordinador, selects.secretario, selects.superServicio, selects.superAtalaya, selects.auxAtalaya, selects.superReunionVidaMinisterio], ancianos);
-    agregarOpciones([selects.encargadoAudioVideo, selects.encargadoCuentas], varonesBautizados);
-    cerrarBanner();
-  } catch (err) {
-    console.error("Error al cargar ancianos:", err);
-    mostrarBanner("❌ Error al cargar ancianos", "danger");
-  }
-}
-
 async function cargarConfiguracion() {
   try {
     mostrarBanner("Cargando configuración...", "info", true);
@@ -111,25 +59,6 @@ async function cargarConfiguracion() {
     document.getElementById("cantidadGrupos").value = data.cantidadGrupos || "";
     document.getElementById("horasMensualesPrecursoresRegulares").value = data.horasMensualesPrecursoresRegulares ?? "";
     document.getElementById("envioRecordatoriosCorreo").checked = data.envioRecordatoriosCorreo !== false;
-
-    if (data.organigrama) {
-      document.getElementById("coordinador").value =
-        data.organigrama.coordinador || "";
-      document.getElementById("secretario").value =
-        data.organigrama.secretario || "";
-      document.getElementById("superServicio").value =
-        data.organigrama.superServicio || "";
-      document.getElementById("superAtalaya").value =
-        data.organigrama.superAtalaya || "";
-      document.getElementById("auxAtalaya").value =
-        data.organigrama.auxAtalaya || "";
-      document.getElementById("superReunionVidaMinisterio").value =
-        data.organigrama.superReunionVidaMinisterio || "";
-      document.getElementById("encargadoAudioVideo").value =
-        data.organigrama.encargadoAudioVideo || "";
-      document.getElementById("encargadoCuentas").value =
-        data.organigrama.encargadoCuentas || "";
-    }
 
     mostrarBanner(
       "Configuración cargada correctamente ✅",
@@ -479,7 +408,7 @@ function verificarUsuario() {
   }
 }
 
-// 3. Guardar configuración en Firestore
+// 2. Guardar configuración en Firestore
 formConfig.addEventListener("submit", async (e) => {
   e.preventDefault();
 
@@ -493,22 +422,13 @@ formConfig.addEventListener("submit", async (e) => {
     cantidadGrupos: parseInt(document.getElementById("cantidadGrupos").value),
     horasMensualesPrecursoresRegulares: Number(document.getElementById("horasMensualesPrecursoresRegulares").value) || 0,
     envioRecordatoriosCorreo: document.getElementById("envioRecordatoriosCorreo").checked,
-    organigrama: {
-      coordinador: selects.coordinador.value,
-      secretario: selects.secretario.value,
-      superServicio: selects.superServicio.value,
-      superAtalaya: selects.superAtalaya.value,
-      auxAtalaya: selects.auxAtalaya.value,
-      superReunionVidaMinisterio: selects.superReunionVidaMinisterio.value,
-      encargadoAudioVideo: selects.encargadoAudioVideo.value,
-      encargadoCuentas: selects.encargadoCuentas.value,
-    },
     actualizado: new Date(),
   };
 
   try {
-    await db.collection("configuracion").doc("global").set(data); // documento único
-    localStorage.setItem("configuracion_congregacion", JSON.stringify(data));
+    // merge keeps the organisation chart, which is edited on another page.
+    await db.collection("configuracion").doc("global").set(data, { merge: true });
+    localStorage.removeItem("configuracion_congregacion");
     mostrarBanner(
       "Configuración guardada con éxito ✅",
       "success",
@@ -521,10 +441,8 @@ formConfig.addEventListener("submit", async (e) => {
   }
 });
 
-// 4. Inicialización
-cargarAncianos().then(() => {
-  cargarConfiguracion();
-});
+// 3. Inicialización
+cargarConfiguracion();
 
 document
   .getElementById("archivoExcel")
