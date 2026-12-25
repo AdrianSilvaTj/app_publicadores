@@ -226,6 +226,93 @@ function descripAsignacion(asig) {
   if (asig.includes("nvcEnc")) return "Nuestra Vida Crist.";
 }
 
+/** Downloads a PDF with the meetings currently listed, one per page. */
+async function descargarListadoReuniones() {
+  const ids = [...document.getElementById("tablasReuniones").children].map((card) => card.dataset.id);
+  if (!ids.length) return mostrarBanner("No hay reuniones para descargar", "warning", false, 4000);
+
+  mostrarBanner("Generando PDF...", "info", true);
+  const raiz = document.createElement("div");
+  try {
+    await cargarScript("https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js");
+    const reuniones = await obtenerDataColeccion("reuniones");
+    publicadores = await obtenerDataColeccion("publicadores");
+    const config = await cargarConfiguracionGlobal();
+
+    raiz.style.cssText = "position:fixed;left:-10000px;top:0;width:196mm;background:#fff";
+    // Column widths are fixed so phones don't stack them.
+    raiz.innerHTML = `<style>
+      .pdf-reunion{display:flow-root;width:195.9mm;color:#000;background:#fff;line-height:1.35}
+      .pdf-reunion h4{text-align:center;font-size:1.5em;font-weight:bold;margin:0}
+      .pdf-reunion .fecha{text-align:center;font-size:1.15em;margin-bottom:.8em}
+      .pdf-reunion h5{font-size:1.2em;line-height:1.8;padding:0 .5rem;margin-bottom:0}
+      .pdf-reunion .col-md-6{flex:0 0 auto;width:50%}
+      .pdf-reunion .col-md-4{flex:0 0 auto;width:33.3333%}
+      .pdf-reunion .borde-celda{padding-top:.15em;padding-bottom:.35em}
+    </style>`;
+    document.body.append(raiz);
+
+    // Printable height of a letter page with these margins.
+    const altoMaximo = (250 * 96) / 25.4;
+    const paginas = ids.map((id) => {
+      const reunion = reuniones.find((item) => item.id === id);
+      const fecha = new Date(`${reunion.fecha}T00:00`).toLocaleDateString("es-CO", {
+        weekday: "long", day: "numeric", month: "long", year: "numeric",
+      });
+      const pagina = document.createElement("div");
+      pagina.className = "pdf-reunion";
+      pagina.innerHTML = `
+        <h4>Reunión Vida y Ministerio - Cong. ${escaparHtml(config?.nombreCongregacion || "")}</h4>
+        <div class="fecha">${fecha.charAt(0).toUpperCase() + fecha.slice(1)}</div>
+        ${renderDetalleReunion(reunion)}
+      `;
+      raiz.append(pagina);
+      // Shrink the text of long meetings until they fit on one page.
+      let letra = 18;
+      pagina.style.fontSize = `${letra}px`;
+      while (pagina.offsetHeight > altoMaximo && letra > 7) {
+        pagina.style.fontSize = `${(letra -= 0.5)}px`;
+      }
+      return pagina;
+    });
+
+    // One canvas per page: slicing a single tall canvas drifts and cuts text.
+    const [primera, ...resto] = paginas;
+    const nombre = ids.length === 1
+      ? reuniones.find((item) => item.id === ids[0]).fecha
+      : `${document.getElementById("anio").value}-${document.getElementById("mes").value.padStart(2, "0")}`;
+    let trabajo = html2pdf()
+      .set({
+        margin: [12, 10],
+        filename: `Reuniones_${nombre}.pdf`,
+        image: { type: "jpeg", quality: 0.9 },
+        html2canvas: { scale: 2, backgroundColor: "#ffffff" },
+        jsPDF: { unit: "mm", format: "letter", orientation: "portrait" },
+      })
+      .from(primera)
+      .toPdf();
+    for (const pagina of resto) {
+      trabajo = trabajo
+        .get("pdf")
+        .then((pdf) => {
+          pdf.addPage();
+        })
+        .from(pagina)
+        .toContainer()
+        .toCanvas()
+        .toPdf();
+    }
+    await trabajo.save();
+    cerrarBanner();
+  } catch (error) {
+    console.error("Error al generar el listado de reuniones:", error);
+    cerrarBanner();
+    mostrarBanner("❌ No se pudo generar el PDF", "danger", false, 4000);
+  } finally {
+    raiz.remove();
+  }
+}
+
 /** Switches the meeting modal between read-only view and editable form. */
 function modoModalReunion(soloLectura, titulo) {
   document.getElementById("camposReunion").disabled = soloLectura;
@@ -632,6 +719,7 @@ async function renderReuniones() {
 
     const card = document.createElement("div");
     card.className = "col-12";
+    card.dataset.id = reunion.id;
 
     card.innerHTML = `
       <div class="card card-shadow">

@@ -138,7 +138,7 @@ async function cargarMenuYScripts() {
       await cargarScript(`${raiz}scripts/configuracion.js`);
       break;
     case "reuniones":
-      await cargarScript(`${raiz}scripts/reuniones.js?v=20261225b`);
+      await cargarScript(`${raiz}scripts/reuniones.js?v=20261225d`);
       break;
     case "tareas":
       await cargarScript(`${raiz}scripts/tareas.js?v=20261021-vista-modal-iconos`);
