@@ -129,6 +129,8 @@ async function cargarMenuYScripts() {
     return false;
   }
 
+  await eliminarReunionesAntiguas();
+
   // ✅ 5. Script por página
   switch (pagina) {
     case "publicadores":
@@ -164,6 +166,31 @@ async function cargarMenuYScripts() {
       break;
   }
   return true;
+}
+
+/** Deletes the meetings older than six months, once per browser session. */
+async function eliminarReunionesAntiguas() {
+  if (sessionStorage.getItem("reuniones_depuradas")) return;
+  const limite = new Date();
+  limite.setMonth(limite.getMonth() - 6);
+  try {
+    // The lower bound keeps meetings without a date.
+    const { docs } = await db
+      .collection("reuniones")
+      .where("fecha", ">", "")
+      .where("fecha", "<", limite.toLocaleDateString("en-CA"))
+      .get();
+    if (docs.length) {
+      const batch = db.batch();
+      docs.forEach((doc) => batch.delete(doc.ref));
+      // Not awaited: offline it would only resolve once the connection is back.
+      batch.commit().catch((error) => console.error("Error al eliminar reuniones antiguas:", error));
+      localStorage.removeItem("firebase_reuniones");
+    }
+    sessionStorage.setItem("reuniones_depuradas", "1");
+  } catch (error) {
+    console.error("Error al eliminar reuniones antiguas:", error);
+  }
 }
 
 /**
