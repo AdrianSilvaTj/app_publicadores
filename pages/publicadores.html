@@ -68,20 +68,17 @@
                 </a>
               </li>
               <li>
+                <a class="dropdown-item" href="#" onclick="event.preventDefault(); descargarVaronesPrivilegios()">
+                  👔 Listado varones privilegios
+                </a>
+              </li>
+              <li>
                 <a class="dropdown-item" href="#" onclick="event.preventDefault(); descargarDatosContacto()">
                   📇 Listado Datos de contacto
                 </a>
               </li>
             </ul>
           </div>
-          <button
-            class="btn btn-primary d-flex align-items-center"
-            onclick="actualizar()"
-            title="Actualizar información"
-          >
-            <span class="me-2 d-none d-sm-inline">🔄 Actualizar</span>
-            <span class="d-inline d-sm-none">🔄</span>
-          </button>
         </div>
       </div>
       <!-- Leyenda de colores -->
@@ -98,23 +95,15 @@
         <div><span class="badge">⚫ Inactivo</span></div>
         <div><span class="badge">🟣 No bautizado</span></div>
       </div>
-      <div class="input-group mb-3">
+      <div class="input-group">
         <input
-          type="text"
+          type="search"
           id="buscadorPublicador"
           class="form-control"
+          aria-label="Buscar publicador por nombre"
+          oninput="buscarPublicador()"
           placeholder="Buscar publicador por nombre..."
-          onkeydown="if (event.key === 'Enter') { event.preventDefault(); buscarPublicador(); }"
         />
-
-        <button
-          class="btn btn-primary"
-          onclick="buscarPublicador()"
-          title="Buscar publicador"
-        >
-          <span class="me-2 d-none d-sm-inline">🔍 Buscar</span>
-          <span class="d-inline d-sm-none">🔍</span>
-        </button>
 
         <button
           class="btn btn-outline-secondary"
@@ -124,6 +113,7 @@
           🧹
         </button>
       </div>
+      <div id="resultadoBusqueda" class="form-text mb-3" aria-live="polite"></div>
 
       <div class="row mb-3">
         <div class="col-12 col-md-4 col-lg-3">
@@ -536,8 +526,6 @@
       </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/docx@9.0.3/build/index.umd.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <script src="../main.js"></script>
     <script src="../scripts/pwa-install.js" defer></script>

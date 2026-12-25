@@ -16,10 +16,6 @@ async function abrirSelectorPublicador(inputId, filtro) {
   ).show();
 }
 
-async function actualizar() {
-  await actualizarColecciones(["reuniones", "publicadores"]);
-}
-
 function agregarAuxiliar(id, encargado = null, ayudante = null) {
   const contenedor = document.getElementById(`auxiliares${id}`);
   if (!contenedor) return;
@@ -230,10 +226,28 @@ function descripAsignacion(asig) {
   if (asig.includes("nvcEnc")) return "Nuestra Vida Crist.";
 }
 
-async function editarReunion(id) {
+/** Switches the meeting modal between read-only view and editable form. */
+function modoModalReunion(soloLectura, titulo) {
+  document.getElementById("camposReunion").disabled = soloLectura;
+  document.getElementById("btnEditarReunion").hidden = !soloLectura;
+  document.getElementById("btnGuardarReunion").hidden = soloLectura;
+  document.getElementById("btnCerrarReunion").textContent = soloLectura ? "❌ Cerrar" : "❌ Cancelar";
+  document.getElementById("modalReunionLabel").innerText = titulo;
+}
+
+/** Empties the meeting form, including what reset() leaves behind. */
+function limpiarFormularioReunion() {
+  formReunion.reset();
+  formReunion.removeAttribute("data-edicion-id");
+  formReunion.querySelectorAll("[data-id]").forEach((campo) => delete campo.dataset.id);
+  formReunion.querySelectorAll(".bloqueSmm, .bloqueNvc").forEach((seccion) => seccion.remove());
+}
+
+async function verReunion(id) {
   try {
     let reunion = await obtenerDataColeccion("reuniones");
     reunion = reunion.find((reu) => reu.id === id);
+    limpiarFormularioReunion();
     // Guardar ID de edición
     formReunion.setAttribute("data-edicion-id", reunion.id);
 
@@ -261,8 +275,6 @@ async function editarReunion(id) {
     );
 
     // SMM
-    secciones = document.querySelectorAll(".bloqueSmm");
-    secciones.forEach((sec) => sec.remove());
     reunion.smm.forEach((seccion, i) => {
       let encargado = obtenerPublicador(seccion.smmEncargado);
       let ayudante = obtenerPublicador(seccion.smmAyudante);
@@ -276,15 +288,12 @@ async function editarReunion(id) {
     });
 
     //NVC
-    secciones = document.querySelectorAll(".bloqueNvc");
-    secciones.forEach((sec) => sec.remove());
     reunion.nvc.secciones.forEach((seccion) => {
       let encargado = obtenerPublicador(seccion.nvcEncargado);
       let titulo = seccion.nvcTitulo;
       agregarSeccionNVC(titulo, encargado);
     });
-    document.getElementById("modalReunionLabel").innerText =
-      "✏️ Editar reunión";
+    modoModalReunion(true, "👁 Datos de la reunión");
     const modal = new bootstrap.Modal(document.getElementById("modalReunion"));
     modal.show();
   } catch (err) {
@@ -361,15 +370,8 @@ async function filtrarPublicador() {
 function mostrarUltimasAsig(id, asigEstaReu = null) {}
 
 function nuevaReunion() {
-  document.getElementById("modalReunionLabel").innerText =
-    "➕ Crear nueva reunión ";
-  formReunion.reset();
-  // SMM
-  secciones = document.querySelectorAll(".bloqueSmm");
-  secciones.forEach((sec) => sec.remove());
-  // NVC
-  secciones = document.querySelectorAll(".bloqueNvc");
-  secciones.forEach((sec) => sec.remove());
+  modoModalReunion(false, "➕ Crear nueva reunión");
+  limpiarFormularioReunion();
   const modal = new bootstrap.Modal(document.getElementById("modalReunion"));
   modal.show();
 }
@@ -593,7 +595,7 @@ async function renderReuniones() {
   const anio = selectAnio ? parseInt(selectAnio.value) : null;
   const mes = selectMes ? parseInt(selectMes.value) : null;
 
-  // 🔍 FILTRAR POR FECHA
+  // 🔍 FILTRAR POR AÑO Y MES
   reuniones = reuniones.filter((reunion) => {
     if (!reunion.fecha) return false;
 
@@ -611,6 +613,20 @@ async function renderReuniones() {
     return fechaA - fechaB;
   });
 
+  const selectFecha = document.getElementById("fechaReunion");
+  const fechaElegida = selectFecha.value;
+  selectFecha.replaceChildren(
+    new Option("Todas", ""),
+    ...[...new Set(reuniones.map((reunion) => reunion.fecha))].map(
+      (fecha) => new Option(dateTimeStrToAnother(fecha, "YYYY-MM-DD", "DD-MM-YYYY"), fecha),
+    ),
+  );
+  // Keep the chosen date only while the year and month still include it.
+  if (reuniones.some((reunion) => reunion.fecha === fechaElegida)) {
+    selectFecha.value = fechaElegida;
+    reuniones = reuniones.filter((reunion) => reunion.fecha === fechaElegida);
+  }
+
   reuniones.forEach((reunion) => {
     const tablaId = `tablaReuniones${reunion}`;
 
@@ -626,7 +642,7 @@ async function renderReuniones() {
             "DD-MM-YYYY"
           )}</strong>
           <div>
-            <button class="btn btn-sm btn-outline-primary" type="button" onclick="editarReunion('${escaparHtml(reunion.id)}')" title="Editar reunión" aria-label="Editar reunión"><span aria-hidden="true">✏️</span><span class="visually-hidden">Editar reunión</span></button>
+            <button class="btn btn-sm btn-outline-primary" type="button" onclick="verReunion('${escaparHtml(reunion.id)}')" title="Ver reunión" aria-label="Ver reunión"><span aria-hidden="true">👁</span><span class="visually-hidden">Ver reunión</span></button>
             <button class="btn btn-sm btn-outline-danger" type="button" onclick="eliminarReunion('${escaparHtml(reunion.id)}')" title="Eliminar reunión" aria-label="Eliminar reunión"><span aria-hidden="true">🗑</span><span class="visually-hidden">Eliminar reunión</span></button>
           </div>
         </div>
@@ -644,6 +660,7 @@ async function renderReuniones() {
 
 document.getElementById("anio").addEventListener("change", renderReuniones);
 document.getElementById("mes").addEventListener("change", renderReuniones);
+document.getElementById("fechaReunion").addEventListener("change", renderReuniones);
 
 const formReunion = document.getElementById("formReunion");
 formReunion.addEventListener("submit", async (e) => {

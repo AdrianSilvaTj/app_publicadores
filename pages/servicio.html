@@ -51,14 +51,6 @@
             <span class="me-2 d-none d-sm-inline">📊 Totales mes</span>
             <span class="d-inline d-sm-none">📊</span>
           </button>
-          <button
-            class="btn btn-primary d-flex align-items-center"
-            onclick="actualizar()"
-            title="Actualizar información"
-          >
-            <span class="me-2 d-none d-sm-inline">🔄 Actualizar</span>
-            <span class="d-inline d-sm-none">🔄</span>
-          </button>
         </div>
       </div>
       <!-- Leyenda de colores -->
@@ -93,23 +85,15 @@
         </div>
       </div>
 
-      <div class="input-group mb-3">
+      <div class="input-group">
         <input
-          type="text"
+          type="search"
           id="buscadorPublicador"
           class="form-control"
+          aria-label="Buscar publicador por nombre"
+          oninput="buscarPublicador()"
           placeholder="Buscar publicador por nombre..."
-          onkeydown="if (event.key === 'Enter') { event.preventDefault(); buscarPublicador(); }"
         />
-
-        <button
-          class="btn btn-primary"
-          onclick="buscarPublicador()"
-          title="Buscar publicador"
-        >
-          <span class="me-2 d-none d-sm-inline">🔍 Buscar</span>
-          <span class="d-inline d-sm-none">🔍</span>
-        </button>
 
         <button
           class="btn btn-outline-secondary"
@@ -119,6 +103,7 @@
           🧹
         </button>
       </div>
+      <div id="resultadoBusqueda" class="form-text mb-3" aria-live="polite"></div>
 
       <div id="tablasGrupos" class="grid-2"></div>
 

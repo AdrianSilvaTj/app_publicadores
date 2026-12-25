@@ -51,28 +51,26 @@
             <span class="me-2 d-none d-sm-inline">📄 Descargar listado</span>
             <span class="d-inline d-sm-none">📄</span>
           </button>
-          <button
-            class="btn btn-primary d-flex align-items-center"
-            onclick="actualizar(); "
-            title="Actualizar información"
-          >
-            <span class="me-2 d-none d-sm-inline">🔄 Actualizar</span>
-            <span class="d-inline d-sm-none">🔄</span>
-          </button>
         </div>
       </div>
 
-      <!-- FILTRO AÑO MES -->
+      <!-- FILTRO AÑO MES FECHA -->
       <div class="row g-2 mb-3">
-        <div class="col-md-6">
+        <div class="col-md-4">
           <label for="anio" class="form-label"
             >Año <span class="text-danger">*</span></label
           >
           <select class="form-select" id="anio" required></select>
         </div>
-        <div class="col-md-6">
+        <div class="col-md-4">
           <label for="mes" class="form-label">Mes</label>
           <select class="form-select" id="mes" required></select>
+        </div>
+        <div class="col-md-4">
+          <label for="fechaReunion" class="form-label">Fecha de reunión</label>
+          <select class="form-select" id="fechaReunion">
+            <option value="">Todas</option>
+          </select>
         </div>
       </div>
 
@@ -103,6 +101,7 @@
               ></button>
             </div>
             <div class="modal-body">
+              <fieldset id="camposReunion">
               <!-- Datos básicos -->
               <div class="row g-2">
                 <div class="col-md-4">
@@ -453,17 +452,21 @@
                   </div>
                 </div>
               </div>
-
+              </fieldset>
             </div>
             <div class="modal-actions">
               <button
                 type="button"
                 class="btn btn-secondary"
                 data-bs-dismiss="modal"
+                id="btnCerrarReunion"
               >
                 ❌ Cancelar
               </button>
-              <button type="submit" class="btn btn-success">
+              <button type="button" class="btn btn-primary" id="btnEditarReunion" onclick="modoModalReunion(false, '✏️ Editar reunión')" hidden>
+                ✏️ Editar
+              </button>
+              <button type="submit" class="btn btn-success" id="btnGuardarReunion">
                 💾 Guardar
               </button>
             </div>
@@ -534,6 +537,8 @@
         await cargarMenuYScripts();
         cargarAniosSelect("anio");
         cargarMesesSelect("mes");
+        // Pick up changes saved on other devices; on failure the saved copy is used.
+        await actualizarColecciones(["reuniones", "publicadores"], true);
         renderReuniones();
       });
     </script>

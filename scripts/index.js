@@ -26,6 +26,8 @@ async function cargarTotalesPublicadores() {
   const tbody = document.getElementById("totalesPublicadores");
 
   try {
+    // Refresh the cache first; if that fails, the saved copy is still used.
+    await actualizarColecciones(["publicadores"], true);
     const publicadores = await obtenerDataColeccion("publicadores");
 
     const registros = publicadores.filter((pub) => Number(pub.grupo) > 0);

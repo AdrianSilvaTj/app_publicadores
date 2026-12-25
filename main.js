@@ -132,13 +132,13 @@ async function cargarMenuYScripts() {
   // ✅ 5. Script por página
   switch (pagina) {
     case "publicadores":
-      await cargarScript(`${raiz}scripts/publicadores.js?v=20261225e`);
+      await cargarScript(`${raiz}scripts/publicadores.js?v=20261225l`);
       break;
     case "configuracion":
       await cargarScript(`${raiz}scripts/configuracion.js`);
       break;
     case "reuniones":
-      await cargarScript(`${raiz}scripts/reuniones.js`);
+      await cargarScript(`${raiz}scripts/reuniones.js?v=20261225b`);
       break;
     case "tareas":
       await cargarScript(`${raiz}scripts/tareas.js?v=20261021-vista-modal-iconos`);
@@ -150,10 +150,10 @@ async function cargarMenuYScripts() {
       await cargarScript(`${raiz}scripts/reuniones-ancianos.js?v=20261021-vista-modal`);
       break;
     case "servicio":
-      await cargarScript(`${raiz}scripts/servicio.js?v=20261225c`);
+      await cargarScript(`${raiz}scripts/servicio.js?v=20261225e`);
       break;
     case "analisis-congregacion":
-      await cargarScript(`${raiz}scripts/servicio.js?v=20261225c`);
+      await cargarScript(`${raiz}scripts/servicio.js?v=20261225e`);
       await cargarScript(`${raiz}scripts/analisis-congregacion.js?v=7`);
       break;
     case "historial-acciones":

@@ -2,10 +2,6 @@
 let publicadorSel = null;
 let ventanaTarjetas = null;
 
-function actualizar() {
-  actualizarColecciones(["publicadores", "servicio"]);
-}
-
 async function actualizarEstadosPublicadores(publicadores, informesGuardados, grupo, mes, anio) {
   const errores = [];
 
@@ -110,40 +106,34 @@ async function actualizarYRecargar() {
   renderPublicadoresPorGrupo(grupos);
 }
 
+/**
+ * Hides the rows that don't match every typed word, ignoring accents and case.
+ * A search covers all groups; otherwise only the selected group is shown.
+ */
 function buscarPublicador() {
-  const buscador = document.getElementById("buscadorPublicador");
-  const q = buscador.value.trim().toLowerCase();
+  const normalizar = (texto) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const palabras = normalizar(document.getElementById("buscadorPublicador").value).split(/\s+/).filter(Boolean);
+  const grupoElegido = document.getElementById("filtroGrupoServicio").value;
+  let total = 0;
 
-  if (!q) return;
-
-  let hit = false;
-  let encontrado = false;
-
-  document.querySelectorAll("#tablasGrupos tbody tr").forEach((tr) => {
-    // 👇 el nombre está en la primera columna
-    const nombre =
-      tr
-        .querySelector("td:first-child span")
-        ?.textContent.toLowerCase()
-        .trim() || "";
-
-    if (nombre.includes(q)) {
-      tr.classList.add("resaltado");
-      encontrado = true;
-
-      if (!hit) {
-        tr.scrollIntoView({ behavior: "smooth", block: "center" });
-        hit = true;
-      }
-    } else {
-      tr.classList.remove("resaltado");
-    }
+  [...document.getElementById("tablasGrupos").children].forEach((card, i) => {
+    let visibles = 0;
+    card.querySelectorAll("tbody tr").forEach((tr) => {
+      const nombre = normalizar(tr.querySelector("td:first-child span")?.textContent.trim().replace(/^\d+\./, "") || "");
+      tr.hidden = !palabras.every((palabra) => nombre.includes(palabra));
+      if (!tr.hidden) visibles++;
+    });
+    // Cards are rendered in group order, starting at group 1.
+    card.hidden = palabras.length ? !visibles : grupoElegido !== "todos" && Number(grupoElegido) !== i + 1;
+    total += visibles;
   });
 
-  if (!encontrado) {
-    mostrarBanner("❌ No se encontró el publicador", "danger", false, 3000);
-  }
-};
+  document.getElementById("resultadoBusqueda").textContent = !palabras.length
+    ? ""
+    : total
+      ? `${total} resultado${total === 1 ? "" : "s"}`
+      : "Sin resultados";
+}
 
 async function descargarListadoPublicadores() {
   const {
@@ -536,13 +526,8 @@ async function iniciarPublicadores() {
 }
 
 function limpiarBusquedaPublicador() {
-  const input = document.getElementById("buscadorPublicador");
-  input.value = "";
-
-  // Quitar resaltado de todas las filas
-  document.querySelectorAll("#tablasGrupos tbody tr").forEach((tr) => {
-    tr.classList.remove("resaltado");
-  });
+  document.getElementById("buscadorPublicador").value = "";
+  buscarPublicador();
 }
 
 async function limpiarServicioGrupo(grupo) {
@@ -965,13 +950,10 @@ async function renderPublicadoresPorGrupo(
   let pubsServicio = [];
   mostrarBanner("Cargando información...", "info", true);
   if (actualizarDatos) {
-    const colecciones = [{ nombre: "servicio", filtros: { mes, anio } }];
-    if (!publicadoresCache) colecciones.push("publicadores");
-    await actualizarColecciones(colecciones, true);
+    await actualizarColecciones([{ nombre: "servicio", filtros: { mes, anio } }, "publicadores"], true);
+    publicadoresCache = localStorage.getItem("firebase_publicadores");
   }
   const pubsServicioCache = localStorage.getItem("firebase_servicio");
-  !publicadoresCache &&
-    (publicadoresCache = localStorage.getItem("firebase_publicadores"));
   if (publicadoresCache && pubsServicioCache) {
     publicadores = JSON.parse(publicadoresCache);
     pubsServicio = JSON.parse(pubsServicioCache);
@@ -983,7 +965,8 @@ async function renderPublicadoresPorGrupo(
     ? Array.from({ length: grupos }, (_, index) => index + 1)
     : [Number(filtroGrupo)].filter((grupo) => grupo > 0);
 
-  for (const g of gruposVisibles) {
+  // All groups are rendered so searching never re-renders and drops unsaved input.
+  for (let g = 1; g <= grupos; g++) {
     const grupoPublicadores = ordenarPublicadoresGrupo(
       publicadores.filter((p) => Number(p.grupo) === g),
       g,
@@ -1047,6 +1030,7 @@ async function renderPublicadoresPorGrupo(
     contenedor.appendChild(card);
   }
 
+  buscarPublicador();
   // 👇 RESTAURAR POSICIÓN
   restaurarPosicionVista();
   cerrarBanner();

@@ -41,10 +41,6 @@ async function activarSeleccionGrupo(grupo) {
   wrapper.appendChild(barra);
 }
 
-function actualizar() {
-  actualizarColecciones(["publicadores"]);
-}
-
 async function actualizarYRecargar() {
   await actualizarColecciones(["publicadores"]);
   const config = await cargarConfiguracionGlobal();
@@ -145,32 +141,49 @@ async function asignarSuperGrupo(id, grupo) {
   }
 }
 
-function buscarPublicador() {
-  const buscador = document.getElementById("buscadorPublicador");
-  const q = buscador.value.trim().toLowerCase(); // texto ingresado en el buscador
-  let hit = false; // bandera para scroll al primer resultado
-  let encontrado = false;
+// Group selected before a search forced the view to all groups.
+let grupoAntesDeBuscar = null;
 
-  // Recorre todas las filas de todas las tablas de grupos
-  document.querySelectorAll("#tablasGrupos tbody tr").forEach((tr) => {
-    const nombre =
-      tr.querySelector("td:nth-child(2)")?.textContent.toLowerCase() || "";
+/** Hides the rows that don't match every typed word, ignoring accents and case. */
+function filtrarFilasPublicadores() {
+  const normalizar = (texto) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const palabras = normalizar(document.getElementById("buscadorPublicador").value).split(/\s+/).filter(Boolean);
+  let total = 0;
 
-    if (q && nombre.includes(q)) {
-      tr.classList.add("resaltado"); // aplica clase de resaltado
-      encontrado = true;
-      // Si es la primera coincidencia, hacer scroll
-      if (!hit) {
-        tr.scrollIntoView({ behavior: "smooth", block: "center" });
-        hit = true;
-      }
-    } else {
-      tr.classList.remove("resaltado"); // limpia resaltado si no coincide
-    }
+  [...document.getElementById("tablasGrupos").children].forEach((grupo) => {
+    let visibles = 0;
+    grupo.querySelectorAll("tbody tr").forEach((tr) => {
+      const nombre = normalizar(tr.querySelector("td:nth-child(2)")?.textContent.replace(/^\s*\d+\./, "") || "");
+      tr.hidden = !palabras.every((palabra) => nombre.includes(palabra));
+      if (!tr.hidden) visibles++;
+    });
+    grupo.hidden = palabras.length > 0 && !visibles;
+    total += visibles;
   });
-  !encontrado &&
-    mostrarBanner("❌ No se encontró el publicador", "danger", false, 3000);
-};
+
+  document.getElementById("resultadoBusqueda").textContent = !palabras.length
+    ? ""
+    : total
+      ? `${total} resultado${total === 1 ? "" : "s"}`
+      : "Sin resultados";
+}
+
+async function buscarPublicador() {
+  const buscando = document.getElementById("buscadorPublicador").value.trim() !== "";
+  const filtro = document.getElementById("filtroGrupoPublicadores");
+  const cantidadGrupos = filtro.options.length - 2;
+
+  if (buscando && filtro.value !== "todos") {
+    grupoAntesDeBuscar = filtro.value;
+    filtro.value = "todos";
+    await renderPublicadoresPorGrupo(cantidadGrupos);
+  } else if (!buscando && grupoAntesDeBuscar !== null) {
+    filtro.value = grupoAntesDeBuscar;
+    grupoAntesDeBuscar = null;
+    await renderPublicadoresPorGrupo(cantidadGrupos);
+  }
+  filtrarFilasPublicadores();
+}
 
 function cancelarSeleccionGrupo(grupo) {
   const tabla = document.getElementById(`tablaGrupo${grupo}`);
@@ -211,96 +224,82 @@ function controlarDesactivacionPrivilegios() {
 }
 
 async function descargarListadoPublicadores() {
-  const {
-    Document,
-    Packer,
-    Paragraph,
-    TextRun,
-    HeadingLevel,
-    PageOrientation,
-  } = window.docx;
-
   const cache = JSON.parse(localStorage.getItem("firebase_publicadores")) || [];
   if (cache.length === 0) return alert("⚠️ No hay publicadores en memoria.");
 
-  // Agrupar por grupo
-  const grupos = {};
-  cache.forEach((pub) => {
-    const grupo = Number(pub.grupo) || 0;
-    if (!grupos[grupo]) grupos[grupo] = [];
-    grupos[grupo].push(pub);
-  });
+  mostrarBanner("Generando Excel...", "info", true);
+  try {
+    await cargarExcelJS();
+    const config = await cargarConfiguracionGlobal();
+    const grupos = [...new Set(cache.map((pub) => Number(pub.grupo)).filter((g) => g > 0))]
+      .sort((a, b) => a - b)
+      .map((numero) => ({
+        numero,
+        lista: ordenarPublicadoresGrupo(cache.filter((pub) => Number(pub.grupo) === numero), numero),
+      }));
 
-  const contenido = [];
-
-  // Leyenda
-  contenido.push(
-    new Paragraph({
-      text: "📌 Leyenda de iconos:",
-      heading: HeadingLevel.HEADING_2,
-    }),
-    new Paragraph(`🔶 Superintendente de grupo
-      🔷 Auxiliar de grupo
-      🔴 Precursor regular
-      🟠 Anciano
-      🔵 Siervo ministerial
-      ⚫ Inactivo
-      🟣 No bautizado`),
-    new Paragraph(" ")
-  );
-
-  // Grupos del 1 al 9
-  for (let g = 1; g <= 9; g++) {
-    const lista = grupos[g];
-    if (!lista || lista.length === 0) continue;
-
-    const ordenados = ordenarPublicadoresGrupo(lista, g); // ✅ tu función
-
-    contenido.push(
-      new Paragraph({
-        text: `Grupo ${g}`,
-        heading: HeadingLevel.HEADING_2,
-      }),
-      ...ordenados.map(
-        (pub) =>
-          new Paragraph({
-            children: [
-              new TextRun(`${pub.nombre || ""} ${getClaseFila(pub, g)}`),
-            ],
-          })
-      ),
-      new Paragraph(" ")
-    );
-  }
-
-  const doc = new Document({
-    sections: [
-      {
-        properties: {
-          page: {
-            margin: {
-              top: 360,
-              bottom: 360,
-              left: 360,
-              right: 360,
-            },
-            size: {
-              orientation: PageOrientation.LANDSCAPE,
-            },
-          },
-        },
-        children: contenido,
+    const libro = new ExcelJS.Workbook();
+    const hoja = libro.addWorksheet("Grupos", {
+      views: [{ state: "frozen", ySplit: 4, showGridLines: false }],
+      pageSetup: {
+        paperSize: 1,
+        orientation: "landscape",
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 1,
+        horizontalCentered: true,
+        margins: { left: 0.3, right: 0.3, top: 0.3, bottom: 0.3, header: 0, footer: 0 },
       },
-    ],
-  });
+    });
+    grupos.forEach((_, i) => {
+      hoja.getColumn(i + 1).width = 32;
+    });
 
-  const blob = await Packer.toBlob(doc);
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = `Listado_Publicadores_${new Date()
-    .toISOString()
-    .slice(0, 10)}.docx`;
-  link.click();
+    const borde = { style: "thin", color: { argb: "FFBFBFBF" } };
+    const pintar = (cell, { fondo, letra = "FF000000", negrita = false, tamano = 11, alinear = "left" } = {}) => {
+      cell.font = { name: "Calibri", size: tamano, bold: negrita, color: { argb: letra } };
+      cell.alignment = { horizontal: alinear, vertical: "middle" };
+      if (fondo) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: fondo } };
+    };
+
+    const fecha = new Date().toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric" });
+    [
+      [`Listado de grupos - Cong. ${config?.nombreCongregacion || ""}`, { letra: "FF1F4E79", negrita: true, tamano: 18 }],
+      [`Actualizado el ${fecha}`, { letra: "FF595959" }],
+      ["🔶 Superintendente de grupo    🔷 Auxiliar de grupo    🔴 Precursor regular    🟡 Precursor auxiliar indefinido    🟢 Precursor auxiliar este mes    🟠 Anciano    🔵 Siervo ministerial    ⚫ Inactivo    🟣 No bautizado", { tamano: 10 }],
+    ].forEach(([texto, estilo], i) => {
+      hoja.mergeCells(i + 1, 1, i + 1, Math.max(grupos.length, 1));
+      const cell = hoja.getCell(i + 1, 1);
+      cell.value = texto;
+      pintar(cell, { ...estilo, alinear: "center" });
+    });
+    hoja.getRow(1).height = 28;
+    hoja.getRow(3).height = 20;
+
+    const filas = Math.max(0, ...grupos.map((grupo) => grupo.lista.length));
+    grupos.forEach(({ numero, lista }, columna) => {
+      const encabezado = hoja.getCell(4, columna + 1);
+      encabezado.value = `Grupo ${numero} (${lista.length})`;
+      pintar(encabezado, { fondo: "FF1F4E79", letra: "FFFFFFFF", negrita: true, tamano: 13, alinear: "center" });
+      encabezado.border = { top: borde, left: borde, bottom: borde, right: borde };
+
+      for (let i = 0; i < filas; i++) {
+        const cell = hoja.getCell(i + 5, columna + 1);
+        const pub = lista[i];
+        if (pub) cell.value = `${i + 1}. ${getClaseFila(pub, numero)} ${pub.nombre || ""}`.replace(/ {2,}/g, " ");
+        pintar(cell, { fondo: i % 2 ? "FFF2F2F2" : "FFFFFFFF" });
+        cell.border = { top: borde, left: borde, bottom: borde, right: borde };
+      }
+    });
+    hoja.getRow(4).height = 22;
+
+    await descargarLibro(libro, `Listado_Publicadores_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    cerrarBanner();
+  } catch (error) {
+    console.error("Error al generar el listado de grupos:", error);
+    cerrarBanner();
+    mostrarBanner("❌ No se pudo generar el Excel", "danger", false, 4000);
+  }
 }
 
 async function descargarDatosContacto() {
@@ -380,97 +379,230 @@ async function descargarDatosContacto() {
   }
 }
 
-async function descargarPublicadoresPorCampos() {
-  let publicadores = await obtenerDataColeccion('publicadores')
-  if (!publicadores || !publicadores.length) {
-    alert("No hay publicadores para exportar");
-    return;
-  }
+async function cargarExcelJS() {
+  if (!window.ExcelJS) await cargarScript("https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js");
+}
 
-  const wb = XLSX.utils.book_new();
+async function descargarLibro(libro, nombre) {
+  const enlace = document.createElement("a");
+  enlace.href = URL.createObjectURL(new Blob([await libro.xlsx.writeBuffer()]));
+  enlace.download = nombre;
+  enlace.click();
+  URL.revokeObjectURL(enlace.href);
+}
 
-  // 🔹 Estructuras para agrupar por separado
-  const gruposEstado = {};
-  const gruposPrivilegios = {};
+async function descargarVaronesPrivilegios() {
+  mostrarBanner("Generando Excel...", "info", true);
+  try {
+    await cargarExcelJS();
+    const [snapshot, config] = await Promise.all([db.collection("publicadores").get(), cargarConfiguracionGlobal()]);
+    const varones = snapshot.docs
+      .map((doc) => doc.data())
+      .filter((pub) => pub.sexo === "M" && pub.nombre !== "No Aplica")
+      .sort((a, b) => (a.nombre || "").localeCompare(b.nombre || "", "es"));
 
-  publicadores = publicadores.filter(p => p.nombre !== "No Aplica")
+    // [privilege id, column width, highlighted header]; headers come from the publisher form.
+    const columnas = [
+      ["asignaciones", 17.4],
+      ["acomodador", 14.8],
+      ["pdteFds", 13.3],
+      ["oracion", 12],
+      ["lecturaLibro", 11.4],
+      ["lecturaAtalaya", 13],
+      ["capitan", 13.6],
+      ["pdteVida", 13.6, true],
+      ["tesoros", 14.8, true],
+      ["perlas", 14.8, true],
+      ["nuestraVida", 12.1, true],
+      ["estudioLibro", 14, true],
+      ["consejAux", 11.4, true],
+    ];
+    const relleno = (argb) => ({ type: "pattern", pattern: "solid", fgColor: { argb }, bgColor: { argb } });
+    const borde = { style: "thin", color: { argb: "FF61CBF3" } };
+    const celda = (cell, argb) => {
+      cell.border = { top: borde, left: borde, bottom: borde, right: borde };
+      cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+      if (argb) cell.fill = relleno(argb);
+    };
 
-  publicadores.forEach((pub) => {
-    const nombre = pub.nombre || "Sin nombre";
-
-    // --- ESTADO ESPIRITUAL ---
-    let estados = [
-      "No bautizado",
-      "Anciano",
-      "Siervo ministerial",
-      "Precursor regular",
-      "Precursor auxiliar",
-      "Precursor auxiliar mes",
-      "Precursor especial",
-      "Misionero-campo",
-      "Inactivo"
-    ]
-
-    estados.forEach((estado) => {
-      let name = NAMES[estado] ?? estado
-      if (!gruposEstado[name]) {
-        gruposEstado[name] = [];
-      }
-      pub.estadoEspiritual?.includes(estado) && gruposEstado[name].push(nombre);
+    const libro = new ExcelJS.Workbook();
+    const hoja = libro.addWorksheet("Varones", {
+      views: [{ state: "frozen", ySplit: 1 }],
+      pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+    });
+    [11.4, 29.8, 17, ...columnas.map(([, ancho]) => ancho)].forEach((ancho, i) => {
+      hoja.getColumn(i + 1).width = ancho;
     });
 
-    // --- PRIVILEGIOS ---
-    let privilegios = [
-      "asignaciones",
-      "acomodador",
-      "pdteFds",
-      "oracion",
-      "lecturaLibro",
-      "lecturaAtalaya",
-      "consejAux",
-      "pdteVida",
-      "tesoros",
-      "perlas",
-      "nuestraVida",
-      "estudioLibro",
-      "capitan"
+    const encabezado = hoja.getRow(1);
+    encabezado.height = 45;
+    const titulos = columnas.map(([id]) => document.querySelector(`label[for="${id}"]`).textContent.trim().toUpperCase());
+    ["NOMBRE", "PRIVILEGIO", ...titulos].forEach((titulo, i) => {
+      const cell = encabezado.getCell(i + 2);
+      cell.value = titulo;
+      cell.font = { bold: true };
+      celda(cell, columnas[i - 2]?.[2] ? "FFF1A983" : null);
+    });
+
+    varones.forEach((pub, indice) => {
+      const estados = pub.estadoEspiritual || [];
+      const privilegios = pub.privilegiosCongregacion || [];
+      const cargo = estados.includes("Anciano")
+        ? "ANCIANO"
+        : estados.includes("Siervo ministerial")
+          ? "MINISTERIAL"
+          : estados.includes("No bautizado")
+            ? "P. NO BAUTIZADO"
+            : "PUBLICADOR";
+      const fila = hoja.getRow(indice + 2);
+      [(pub.nombre || "").toUpperCase(), cargo, ...columnas.map(([id]) => (privilegios.includes(id) ? "SI" : "NO"))].forEach(
+        (valor, i) => {
+          const cell = fila.getCell(i + 2);
+          cell.value = valor;
+          // Names and roles are banded; the SI/NO grid is always tinted.
+          celda(cell, i > 1 || indice % 2 === 0 ? "FFC0E4F5" : null);
+        },
+      );
+    });
+
+    if (varones.length) {
+      hoja.addConditionalFormatting({
+        ref: `D2:P${varones.length + 1}`,
+        rules: [{ type: "cellIs", operator: "equal", formulae: ['"SI"'], style: { fill: relleno("FF8ED973") } }],
+      });
+    }
+
+    await descargarLibro(libro, `LISTADO VARONES ${(config?.nombreCongregacion || "").toUpperCase()} ${new Date().getFullYear()}.xlsx`);
+    cerrarBanner();
+  } catch (error) {
+    console.error("Error al generar el listado de varones:", error);
+    cerrarBanner();
+    mostrarBanner("❌ No se pudo generar el Excel", "danger", false, 4000);
+  }
+}
+
+async function descargarPublicadoresPorCampos() {
+  mostrarBanner("Generando Excel...", "info", true);
+  try {
+    await cargarExcelJS();
+    const [snapshot, config] = await Promise.all([db.collection("publicadores").get(), cargarConfiguracionGlobal()]);
+    const publicadores = snapshot.docs
+      .map((doc) => doc.data())
+      .filter((pub) => pub.nombre !== "No Aplica")
+      .sort((a, b) => (a.nombre || "").localeCompare(b.nombre || "", "es"));
+
+    // Category names come from the publisher form.
+    const categorias = [
+      ...[...document.querySelectorAll(".estadoEspiritual")].map((cb) => ({
+        seccion: "Estado espiritual",
+        campo: "estadoEspiritual",
+        valor: cb.value,
+        color: "FF1F4E79",
+        titulo: cb.labels[0].textContent.trim(),
+      })),
+      ...[...document.querySelectorAll(".privilegios")].map((cb) => ({
+        seccion: "Privilegios de congregación",
+        campo: "privilegiosCongregacion",
+        valor: cb.id,
+        color: "FF375623",
+        titulo: cb.labels[0].textContent.trim(),
+      })),
     ];
 
-    privilegios.forEach((priv) => {
-      let name = NAMES[priv] ?? priv
-      if (!gruposPrivilegios[name]) {
-        gruposPrivilegios[name] = [];
+    const borde = { style: "thin", color: { argb: "FFBFBFBF" } };
+    const pintar = (cell, { fondo, letra = "FF000000", negrita = false, tamano = 11, alinear = "left" } = {}) => {
+      cell.font = { name: "Calibri", size: tamano, bold: negrita, color: { argb: letra } };
+      cell.alignment = { horizontal: alinear, vertical: "middle", indent: alinear === "left" ? 1 : 0 };
+      cell.border = { top: borde, left: borde, bottom: borde, right: borde };
+      if (fondo) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: fondo } };
+    };
+    const banda = (indice) => (indice % 2 ? "FFF2F2F2" : "FFFFFFFF");
+    const libro = new ExcelJS.Workbook();
+    const nuevaHoja = (nombre, anchos, color, titulo, subtitulo) => {
+      const hoja = libro.addWorksheet(nombre, {
+        properties: { tabColor: { argb: color } },
+        views: [{ state: "frozen", ySplit: 3, showGridLines: false }],
+        pageSetup: { paperSize: 1, fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, printTitlesRow: "1:3" },
+      });
+      anchos.forEach((ancho, i) => {
+        hoja.getColumn(i + 1).width = ancho;
+      });
+      const ultima = String.fromCharCode(64 + anchos.length);
+      [titulo, subtitulo].forEach((texto, i) => {
+        hoja.mergeCells(`A${i + 1}:${ultima}${i + 1}`);
+        hoja.getCell(`A${i + 1}`).value = texto;
+      });
+      pintar(hoja.getCell("A1"), { fondo: color, letra: "FFFFFFFF", negrita: true, tamano: 15, alinear: "center" });
+      pintar(hoja.getCell("A2"), { fondo: "FFD9E1F2", alinear: "center" });
+      hoja.getRow(1).height = 30;
+      hoja.getRow(2).height = 18;
+      return hoja;
+    };
+    const encabezar = (hoja, numero, titulos, color) => {
+      titulos.forEach((titulo, i) => {
+        const cell = hoja.getRow(numero).getCell(i + 1);
+        cell.value = titulo;
+        pintar(cell, { fondo: color, letra: "FFFFFFFF", negrita: true, alinear: "center" });
+      });
+      hoja.getRow(numero).height = 20;
+    };
+
+    const fecha = new Date().toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric" });
+    const resumen = nuevaHoja(
+      "Resumen",
+      [44, 12],
+      "FF1F4E79",
+      `Listado de privilegios - Cong. ${config?.nombreCongregacion || ""}`,
+      `Generado el ${fecha}`,
+    );
+    let filaResumen = 3;
+    let seccionActual = "";
+
+    categorias.forEach(({ seccion, campo, valor, color, titulo }) => {
+      const lista = publicadores.filter((pub) => pub[campo]?.includes(valor));
+      // Excel sheet names: 31 characters at most, without these symbols.
+      const nombreHoja = titulo.replace(/[\\/*?:[\]]/g, "-").slice(0, 31);
+
+      if (seccion !== seccionActual) {
+        if (seccionActual) filaResumen++;
+        seccionActual = seccion;
+        encabezar(resumen, filaResumen++, [seccion, "Total"], color);
       }
-      pub.privilegiosCongregacion?.includes(priv) && gruposPrivilegios[name].push(nombre);
+      const nombreCelda = resumen.getRow(filaResumen).getCell(1);
+      const totalCelda = resumen.getRow(filaResumen).getCell(2);
+      nombreCelda.value = { text: titulo, hyperlink: `#'${nombreHoja}'!A1` };
+      totalCelda.value = lista.length;
+      pintar(nombreCelda, { fondo: banda(filaResumen), letra: "FF0563C1" });
+      pintar(totalCelda, { fondo: banda(filaResumen), negrita: true, alinear: "center" });
+      filaResumen++;
+
+      const hoja = nuevaHoja(
+        nombreHoja,
+        [7, 42, 12],
+        color,
+        titulo,
+        `${lista.length} publicador${lista.length === 1 ? "" : "es"}`,
+      );
+      encabezar(hoja, 3, ["N.°", "Nombre", "Grupo"], color);
+      lista.forEach((pub, i) => {
+        const fila = hoja.getRow(i + 4);
+        [i + 1, pub.nombre || "Sin nombre", Number(pub.grupo) || "-"].forEach((dato, columna) => {
+          const cell = fila.getCell(columna + 1);
+          cell.value = dato;
+          pintar(cell, { fondo: banda(i), alinear: columna === 1 ? "left" : "center" });
+        });
+        fila.height = 18;
+      });
+      if (lista.length) hoja.autoFilter = `A3:C${lista.length + 3}`;
     });
-  });
 
-  // 🔹 Función para crear hojas
-  function crearHojas(grupos) {
-    Object.keys(grupos).forEach((key) => {
-      const nombres = grupos[key]
-        .filter((n) => n) // limpiar vacíos
-        .sort((a, b) => a.localeCompare(b)); // ordenar
-
-      const data = nombres.map((nombre) => ({
-        Nombre: nombre,
-      }));
-
-      const ws = XLSX.utils.json_to_sheet(data);
-
-      // Excel limita a 31 caracteres
-      const nombreHoja = `${key}`.substring(0, 31);
-
-      XLSX.utils.book_append_sheet(wb, ws, nombreHoja);
-    });
+    await descargarLibro(libro, "Pub-por-privilegios.xlsx");
+    cerrarBanner();
+  } catch (error) {
+    console.error("Error al generar el listado de privilegios:", error);
+    cerrarBanner();
+    mostrarBanner("❌ No se pudo generar el Excel", "danger", false, 4000);
   }
-
-  // 🔹 Crear hojas separadas
-  crearHojas(gruposEstado);
-  crearHojas(gruposPrivilegios);
-
-  // 🔹 Descargar archivo
-  XLSX.writeFile(wb, "Pub-por-privilegios.xlsx");
 }
 
 /** Switches the publisher modal between read-only view and editable form. */
@@ -653,17 +785,19 @@ async function iniciarPublicadores() {
   }
   filtroGrupo.add(new Option("No publicadores", "0"));
   filtroGrupo.addEventListener("change", () => renderPublicadoresPorGrupo(grupos));
+  const guardado = localStorage.getItem("firebase_publicadores");
   await renderPublicadoresPorGrupo(grupos);
+  if (!guardado) return;
+  // Painted from cache first; now pick up changes saved on other devices.
+  await actualizarColecciones(["publicadores"], true);
+  if (localStorage.getItem("firebase_publicadores") !== guardado) {
+    await renderPublicadoresPorGrupo(grupos);
+  }
 }
 
 function limpiarBusquedaPublicador() {
-  const input = document.getElementById("buscadorPublicador");
-  input.value = "";
-
-  // Quitar resaltado de todas las filas
-  document.querySelectorAll("#tablasGrupos tbody tr").forEach((tr) => {
-    tr.classList.remove("resaltado");
-  });
+  document.getElementById("buscadorPublicador").value = "";
+  buscarPublicador();
 }
 
 async function moverPublicadoresDeGrupo(grupoOrigen) {
@@ -855,6 +989,7 @@ async function renderPublicadoresPorGrupo(grupos) {
   `;
     contenedor.appendChild(card);
   }
+  filtrarFilasPublicadores();
   cerrarBanner();
 }
 
