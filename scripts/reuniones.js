@@ -3,13 +3,16 @@ publicadores = [];
 auxUltimasAsig = [];
 inputDestinoPublicador = null;
 filtroInput = null;
+reunionesHistorial = [];
 // Fixed option for assignments without a publisher; it is not a database record.
 const NO_APLICA = { id: "no-aplica", nombre: "No Aplica" };
+const CLAVE_BORRADOR = "borrador_reunion";
 
 async function abrirSelectorPublicador(inputId, filtro) {
   inputDestinoPublicador = document.getElementById(inputId);
   filtroInput = filtro;
   publicadores = await obtenerDataColeccion("publicadores");
+  reunionesHistorial = await obtenerDataColeccion("reuniones");
   renderPublicadoresEnModal(publicadores);
   document.getElementById("texto-buscador").value = "";
   document.getElementById("filtro-buscador").value = "todos";
@@ -167,7 +170,7 @@ async function agregarUltimasAsign(asignaciones) {
   const db = firebase.firestore();
   const batch = db.batch();
 
-  for (const { id, nueva } of asignaciones) {
+  for (const id of new Set(asignaciones.map((asig) => asig.id))) {
     const publicadorRef = db.collection("publicadores").doc(id);
 
     // leer documento actual
@@ -179,7 +182,7 @@ async function agregarUltimasAsign(asignaciones) {
     }
 
     // agregar nueva asignación
-    ultAsignaciones.push(nueva);
+    ultAsignaciones.push(...asignaciones.filter((asig) => asig.id === id).map((asig) => asig.nueva));
 
     // ordenar por fecha descendente (más reciente primero)
     ultAsignaciones.sort((a, b) => {
@@ -191,8 +194,8 @@ async function agregarUltimasAsign(asignaciones) {
       return dateB - dateA; // descendente
     });
 
-    // limitar a 4
-    ultAsignaciones = ultAsignaciones.slice(0, 4);
+    // limitar a 10
+    ultAsignaciones = ultAsignaciones.slice(0, 10);
 
     // guardar en batch
     batch.update(publicadorRef, { ultAsignaciones });
@@ -230,7 +233,7 @@ function descripAsignacion(asig) {
 
 /** Downloads a PDF with the meetings currently listed, one per page. */
 async function descargarListadoReuniones() {
-  const ids = [...document.getElementById("tablasReuniones").children].map((card) => card.dataset.id);
+  const ids = [...document.querySelectorAll("#tablasReuniones [data-id]")].map((card) => card.dataset.id);
   if (!ids.length) return mostrarBanner("No hay reuniones para descargar", "warning", false, 4000);
 
   mostrarBanner("Generando PDF...", "info", true);
@@ -320,6 +323,8 @@ function modoModalReunion(soloLectura, titulo) {
   document.getElementById("camposReunion").disabled = soloLectura;
   document.getElementById("btnEditarReunion").hidden = !soloLectura;
   document.getElementById("btnGuardarReunion").hidden = soloLectura;
+  // Only a new meeting can be emptied.
+  document.getElementById("btnLimpiarReunion").hidden = soloLectura || formReunion.hasAttribute("data-edicion-id");
   document.getElementById("btnCerrarReunion").textContent = soloLectura ? "❌ Cerrar" : "❌ Cancelar";
   document.getElementById("modalReunionLabel").innerText = titulo;
 }
@@ -333,6 +338,133 @@ function limpiarFormularioReunion() {
   formReunion.querySelectorAll(".bloqueSmm, .bloqueNvc").forEach((seccion) => seccion.remove());
 }
 
+function llenarFormularioReunion(reunion) {
+  // Rellenar campos
+  document.getElementById("fecha").value = reunion.fecha;
+  document.getElementById("cancionIni").value = reunion.cancionIni || "";
+  document.getElementById("cancionInt").value = reunion.cancionInt || "";
+  document.getElementById("cancionFin").value = reunion.cancionFin || "";
+  asignarInputPublicador("oracionIni", reunion.oracionIni);
+  asignarInputPublicador("oracionFin", reunion.oracionFin);
+  asignarInputPublicador("presidente", reunion.presidente);
+  asignarInputPublicador("consejAux", reunion.consejAux);
+
+  // Tesoros
+  document.getElementById("tesorosTitulo").value =
+    reunion.tesoros.tesorosTitulo || "";
+  asignarInputPublicador("tesorosEnc", reunion.tesoros.tesorosEnc);
+  asignarInputPublicador("perlasEnc", reunion.tesoros.perlasEnc);
+  asignarInputPublicador("lecturaEnc", reunion.tesoros.lecturaEnc);
+  asignarInputPublicador("lecturaAuxEnc", reunion.tesoros.lecturaAuxEnc);
+  asignarInputPublicador("estudioLibro", reunion.nvc.estudioLibro);
+  asignarInputPublicador(
+    "lectorEstudioLibro",
+    reunion.nvc.lectorEstudioLibro
+  );
+
+  // SMM
+  reunion.smm.forEach((seccion, i) => {
+    let encargado = obtenerPublicador(seccion.smmEncargado);
+    let ayudante = obtenerPublicador(seccion.smmAyudante);
+    let titulo = seccion.smmTitulo;
+    agregarSeccionSMM(titulo, encargado, ayudante);
+    if (seccion.smmAuxEnc || seccion.smmAuxAyud) {
+      encargado = obtenerPublicador(seccion.smmAuxEnc);
+      ayudante = obtenerPublicador(seccion.smmAuxAyud);
+      agregarAuxiliar(i, encargado, ayudante);
+    }
+  });
+
+  //NVC
+  reunion.nvc.secciones.forEach((seccion) => {
+    let encargado = obtenerPublicador(seccion.nvcEncargado);
+    let titulo = seccion.nvcTitulo;
+    agregarSeccionNVC(titulo, encargado);
+  });
+}
+
+function leerFormularioReunion() {
+  // Recopilar datos generales del formulario
+  const datos = {
+    fecha: document.getElementById("fecha")?.value || "",
+    cancionIni: document.getElementById("cancionIni")?.value || "",
+    cancionInt: document.getElementById("cancionInt")?.value || "",
+    cancionFin: document.getElementById("cancionFin")?.value || "",
+    presidente: document.getElementById("presidente")?.dataset.id || "",
+    consejAux: document.getElementById("consejAux")?.dataset.id || "",
+    oracionIni: document.getElementById("oracionIni")?.dataset.id || "",
+    oracionFin: document.getElementById("oracionFin")?.dataset.id || "",
+    tesoros: {
+      tesorosTitulo: document.getElementById("tesorosTitulo")?.value || "",
+      tesorosEnc: document.getElementById("tesorosEnc")?.dataset.id || "",
+      perlasEnc: document.getElementById("perlasEnc")?.dataset.id || "",
+      lecturaEnc: document.getElementById("lecturaEnc")?.dataset.id || "",
+      lecturaAuxEnc: document.getElementById("lecturaAuxEnc")?.dataset.id || "",
+    },
+    smm: [],
+    nvc: {
+      secciones: [],
+      estudioLibro: document.getElementById("estudioLibro")?.dataset.id || "",
+      lectorEstudioLibro:
+        document.getElementById("lectorEstudioLibro")?.dataset.id || "",
+    },
+  };
+
+  // Recopilar datos de las secciones SMM
+  // Look inside each block: ids skip numbers after a section is deleted.
+  document.querySelectorAll("#seccionSmm .bloqueSmm").forEach((bloque) => {
+    const smmTitulo = bloque.querySelector('[id^="smmTitulo"]')?.value || "";
+    const smmEncargado =
+      bloque.querySelector('[id^="smmEnc"]')?.dataset.id || "";
+    const smmAyudante =
+      bloque.querySelector('[id^="smmAyud"]')?.dataset.id || "";
+    const smmAuxEnc =
+      bloque.querySelector('[id^="smmAuxEnc"]')?.dataset.id || "";
+    const smmAuxAyud =
+      bloque.querySelector('[id^="smmAuxAyud"]')?.dataset.id || "";
+
+    datos.smm.push({
+      smmTitulo,
+      smmEncargado,
+      smmAyudante,
+      smmAuxEnc,
+      smmAuxAyud,
+    });
+  });
+
+  // Recopilar datos de las secciones NVC
+  document.querySelectorAll("#seccionesNvc .bloqueNvc").forEach((bloque) => {
+    const nvcTitulo = bloque.querySelector('[id^="nvcTitulo"]')?.value || "";
+    const nvcEncargado =
+      bloque.querySelector('[id^="nvcEnc"]')?.dataset.id || "";
+    datos.nvc.secciones.push({ nvcTitulo, nvcEncargado });
+  });
+
+  return datos;
+}
+
+/** Keeps what was typed for a new meeting until it is saved. */
+function guardarBorradorReunion() {
+  const esNueva = !formReunion.hasAttribute("data-edicion-id") && !document.getElementById("camposReunion").disabled;
+  if (!esNueva) return;
+  if ([...formReunion.querySelectorAll("input")].some((campo) => campo.value)) {
+    localStorage.setItem(CLAVE_BORRADOR, JSON.stringify({ datos: leerFormularioReunion(), asignaciones: auxUltimasAsig }));
+  } else {
+    localStorage.removeItem(CLAVE_BORRADOR);
+  }
+}
+
+async function limpiarBorradorReunion() {
+  const confirmar = await confirmarAccion("Se borrará todo lo escrito en el formulario.", {
+    titulo: "Limpiar formulario",
+    textoConfirmar: "Limpiar",
+    claseConfirmar: "btn-danger",
+  });
+  if (!confirmar) return;
+  limpiarFormularioReunion();
+  localStorage.removeItem(CLAVE_BORRADOR);
+}
+
 async function verReunion(id) {
   try {
     let reunion = await obtenerDataColeccion("reuniones");
@@ -341,48 +473,7 @@ async function verReunion(id) {
     // Guardar ID de edición
     formReunion.setAttribute("data-edicion-id", reunion.id);
 
-    // Rellenar campos
-    document.getElementById("fecha").value = reunion.fecha;
-    document.getElementById("cancionIni").value = reunion.cancionIni || "";
-    document.getElementById("cancionInt").value = reunion.cancionInt || "";
-    document.getElementById("cancionFin").value = reunion.cancionFin || "";
-    asignarInputPublicador("oracionIni", reunion.oracionIni);
-    asignarInputPublicador("oracionFin", reunion.oracionFin);
-    asignarInputPublicador("presidente", reunion.presidente);
-    asignarInputPublicador("consejAux", reunion.consejAux);
-
-    // Tesoros
-    document.getElementById("tesorosTitulo").value =
-      reunion.tesoros.tesorosTitulo || "";
-    asignarInputPublicador("tesorosEnc", reunion.tesoros.tesorosEnc);
-    asignarInputPublicador("perlasEnc", reunion.tesoros.perlasEnc);
-    asignarInputPublicador("lecturaEnc", reunion.tesoros.lecturaEnc);
-    asignarInputPublicador("lecturaAuxEnc", reunion.tesoros.lecturaAuxEnc);
-    asignarInputPublicador("estudioLibro", reunion.nvc.estudioLibro);
-    asignarInputPublicador(
-      "lectorEstudioLibro",
-      reunion.nvc.lectorEstudioLibro
-    );
-
-    // SMM
-    reunion.smm.forEach((seccion, i) => {
-      let encargado = obtenerPublicador(seccion.smmEncargado);
-      let ayudante = obtenerPublicador(seccion.smmAyudante);
-      let titulo = seccion.smmTitulo;
-      agregarSeccionSMM(titulo, encargado, ayudante);
-      if (seccion.smmAuxEnc) {
-        encargado = obtenerPublicador(seccion.smmAuxEnc);
-        ayudante = obtenerPublicador(seccion.smmAuxAyud);
-        agregarAuxiliar(i, encargado, ayudante);
-      }
-    });
-
-    //NVC
-    reunion.nvc.secciones.forEach((seccion) => {
-      let encargado = obtenerPublicador(seccion.nvcEncargado);
-      let titulo = seccion.nvcTitulo;
-      agregarSeccionNVC(titulo, encargado);
-    });
+    llenarFormularioReunion(reunion);
     modoModalReunion(true, "👁 Datos de la reunión");
     const modal = new bootstrap.Modal(document.getElementById("modalReunion"));
     modal.show();
@@ -457,11 +548,59 @@ async function filtrarPublicador() {
   renderPublicadoresEnModal(publicadoresFiltr);
 }
 
-function mostrarUltimasAsig(id, asigEstaReu = null) {}
+/**
+ * Assignments of a publisher, newest first. They come from the stored meetings; the
+ * publisher record only fills in what is older than those, since old meetings are deleted.
+ */
+function historialAsignaciones(pub) {
+  const conFecha = reunionesHistorial.filter((reunion) => reunion.fecha);
+  const masAntigua = conFecha.map((reunion) => reunion.fecha).sort()[0];
+  const enReuniones = conFecha.flatMap(({ fecha, tesoros, nvc, smm, ...reunion }) =>
+    [
+      ...["presidente", "consejAux", "oracionIni", "oracionFin"].map((campo) => [campo, reunion[campo]]),
+      ...["tesorosEnc", "perlasEnc", "lecturaEnc", "lecturaAuxEnc"].map((campo) => [campo, tesoros?.[campo]]),
+      ...["estudioLibro", "lectorEstudioLibro"].map((campo) => [campo, nvc?.[campo]]),
+      ...(smm || []).flatMap((seccion) =>
+        ["smmEncargado", "smmAyudante", "smmAuxEnc", "smmAuxAyud"].map((campo) => [campo, seccion[campo]]),
+      ),
+      ...(nvc?.secciones || []).map((seccion) => ["nvcEncargado", seccion.nvcEncargado]),
+    ]
+      .filter(([, id]) => id === pub.id)
+      .map(([asignacion]) => ({ fecha, asignacion })),
+  );
+  const anteriores = (pub.ultAsignaciones || []).filter(
+    (asig) => asig.fecha && (!masAntigua || asig.fecha < masAntigua),
+  );
+  return [...enReuniones, ...anteriores].sort((a, b) => b.fecha.localeCompare(a.fecha));
+}
 
-function nuevaReunion() {
-  modoModalReunion(false, "➕ Crear nueva reunión");
+function textoAsignacion({ fecha, asignacion }) {
+  return `${dateTimeStrToAnother(fecha, "YYYY-MM-DD", "DD-MM-YYYY")} - ${descripAsignacion(asignacion)}`;
+}
+
+function mostrarUltimasAsig(pub) {
+  document.getElementById("modalUltimasAsigLabel").textContent = pub.nombre;
+  document.querySelector("#tablaUltimasAsig tbody").innerHTML = historialAsignaciones(pub)
+    .slice(0, 10)
+    .map(
+      ({ fecha, asignacion }) => `<tr>
+        <td>${dateTimeStrToAnother(fecha, "YYYY-MM-DD", "DD-MM-YYYY")}</td>
+        <td>${descripAsignacion(asignacion)}</td>
+      </tr>`,
+    )
+    .join("");
+  bootstrap.Modal.getOrCreateInstance(document.getElementById("modalUltimasAsig")).show();
+}
+
+async function nuevaReunion() {
   limpiarFormularioReunion();
+  modoModalReunion(false, "➕ Crear nueva reunión");
+  const borrador = JSON.parse(localStorage.getItem(CLAVE_BORRADOR));
+  if (borrador) {
+    publicadores = await obtenerDataColeccion("publicadores");
+    llenarFormularioReunion(borrador.datos);
+    auxUltimasAsig = borrador.asignaciones.filter((asig) => publicadores.some((pub) => pub.id === asig.id));
+  }
   const modal = new bootstrap.Modal(document.getElementById("modalReunion"));
   modal.show();
 }
@@ -639,24 +778,16 @@ function renderPublicadoresEnModal(publicadoresFiltr) {
 
   publicadoresFiltr.forEach((pub) => {
     let asignStr = "Sin asignaciones";
-    let asigEstaReu = auxUltimasAsig.find((x) => x.id === pub.id);
+    const asigEstaReu = auxUltimasAsig.find((x) => x.id === pub.id);
     if (asigEstaReu) {
-      asignStr = `Esta reunión - ${descripAsignacion(
-        asigEstaReu.nueva.asignacion
-      )}<span onclick="mostrarUltimasAsig('${pub}', ${asigEstaReu})" title="Ver últimas asignaciones">📜</span>`;
-    } else if (pub.ultAsignaciones?.length > 0) {
-      asignStr = `
-        ${
-          pub.ultAsignaciones[0].fecha
-            ? dateTimeStrToAnother(
-                pub.ultAsignaciones[0].fecha,
-                "YYYY-MM-DD",
-                "DD-MM-YYYY"
-              )
-            : "Sin asignaciones"
-        }
-        - ${descripAsignacion(pub.ultAsignaciones[0].asignacion)}
-        <span onclick="mostrarUltimasAsig('${pub}')" title="Ver últimas asignaciones">🔼</span>`;
+      asignStr = `Esta reunión - ${descripAsignacion(asigEstaReu.nueva.asignacion)}`;
+    } else {
+      const [ultima] = historialAsignaciones(pub);
+      if (ultima) asignStr = textoAsignacion(ultima);
+    }
+    if (historialAsignaciones(pub).length) {
+      asignStr += ` <button type="button" class="btn btn-sm btn-outline-secondary ver-asignaciones"
+        title="Ver últimas asignaciones" aria-label="Ver últimas asignaciones">📜</button>`;
     }
     const tr = document.createElement("tr");
     tr.innerHTML = `
@@ -665,6 +796,10 @@ function renderPublicadoresEnModal(publicadoresFiltr) {
       <td>${asignStr}</td>
       `;
     tr.style.cursor = "pointer";
+    tr.querySelector(".ver-asignaciones")?.addEventListener("click", (event) => {
+      event.stopPropagation(); // The row itself selects the publisher.
+      mostrarUltimasAsig(pub);
+    });
     tr.addEventListener("click", () => {
       if (inputDestinoPublicador) {
         inputDestinoPublicador.value = pub.nombre;
@@ -736,6 +871,14 @@ async function renderReuniones() {
     reuniones = reuniones.filter((reunion) => reunion.fecha === fechaElegida);
   }
 
+  if (!reuniones.length) {
+    // grid-column spans both columns of the cards grid.
+    contenedor.innerHTML = `
+      <div class="alert alert-info text-center mb-0" role="status" style="grid-column: 1 / -1">
+        No hay reuniones registradas o ya se eliminaron por vencimiento.
+      </div>`;
+  }
+
   reuniones.forEach((reunion) => {
     const tablaId = `tablaReuniones${reunion}`;
 
@@ -773,64 +916,16 @@ document.getElementById("mes").addEventListener("change", renderReuniones);
 document.getElementById("fechaReunion").addEventListener("change", renderReuniones);
 
 const formReunion = document.getElementById("formReunion");
+document.getElementById("modalReunion").addEventListener("hide.bs.modal", guardarBorradorReunion);
+// Closing or reloading the page with the form open must not lose it either.
+window.addEventListener("pagehide", () => {
+  if (document.getElementById("modalReunion").classList.contains("show")) guardarBorradorReunion();
+});
 formReunion.addEventListener("submit", async (e) => {
   e.preventDefault();
   mostrarBanner("Guardando...", "info", true);
   const idEdicion = formReunion.getAttribute("data-edicion-id");
-  // Recopilar datos generales del formulario
-  const datos = {
-    fecha: document.getElementById("fecha")?.value || "",
-    cancionIni: document.getElementById("cancionIni")?.value || "",
-    cancionInt: document.getElementById("cancionInt")?.value || "",
-    cancionFin: document.getElementById("cancionFin")?.value || "",
-    presidente: document.getElementById("presidente")?.dataset.id || "",
-    consejAux: document.getElementById("consejAux")?.dataset.id || "",
-    oracionIni: document.getElementById("oracionIni")?.dataset.id || "",
-    oracionFin: document.getElementById("oracionFin")?.dataset.id || "",
-    tesoros: {
-      tesorosTitulo: document.getElementById("tesorosTitulo")?.value || "",
-      tesorosEnc: document.getElementById("tesorosEnc")?.dataset.id || "",
-      perlasEnc: document.getElementById("perlasEnc")?.dataset.id || "",
-      lecturaEnc: document.getElementById("lecturaEnc")?.dataset.id || "",
-      lecturaAuxEnc: document.getElementById("lecturaAuxEnc")?.dataset.id || "",
-    },
-    smm: [],
-    nvc: {
-      secciones: [],
-      estudioLibro: document.getElementById("estudioLibro")?.dataset.id || "",
-      lectorEstudioLibro:
-        document.getElementById("lectorEstudioLibro")?.dataset.id || "",
-    },
-  };
-
-  // Recopilar datos de las secciones SMM
-  document.querySelectorAll("#seccionSmm .bloqueSmm").forEach((bloque, i) => {
-    const smmTitulo = document.getElementById(`smmTitulo${i}`)?.value || "";
-    const smmEncargado =
-      document.getElementById(`smmEnc${i}`)?.dataset.id || "";
-    const smmAyudante =
-      document.getElementById(`smmAyud${i}`)?.dataset.id || "";
-    const smmAuxEnc =
-      document.getElementById(`smmAuxEnc${i}`)?.dataset.id || "";
-    const smmAuxAyud =
-      document.getElementById(`smmAuxAyud${i}`)?.dataset.id || "";
-
-    datos.smm.push({
-      smmTitulo,
-      smmEncargado,
-      smmAyudante,
-      smmAuxEnc,
-      smmAuxAyud,
-    });
-  });
-
-  // Recopilar datos de las secciones NVC
-  document.querySelectorAll("#seccionesNvc .bloqueNvc").forEach((bloque, i) => {
-    const nvcTitulo = document.getElementById(`nvcTitulo${i}`)?.value || "";
-    const nvcEncargado =
-      document.getElementById(`nvcEnc${i}`)?.dataset.id || "";
-    datos.nvc.secciones.push({ nvcTitulo, nvcEncargado });
-  });
+  const datos = leerFormularioReunion();
 
   try {
     if (idEdicion) {
@@ -840,13 +935,15 @@ formReunion.addEventListener("submit", async (e) => {
       await db.collection("reuniones").add(datos);
       mostrarBanner("✅ Reunión creada", "success", false, 3000);
     }
-    await agregarUltimasAsign(auxUltimasAsig);
+    await agregarUltimasAsign(
+      auxUltimasAsig.map(({ id, nueva }) => ({ id, nueva: { ...nueva, fecha: datos.fecha } })),
+    );
     actualizarColecciones(["reuniones", "publicadores"]);
 
-    // Reset y cerrar modal
-    formReunion.reset();
-    formReunion.removeAttribute("data-edicion-id");
+    // Cerrar y reset. Hiding stores the draft, so it is removed afterwards.
     bootstrap.Modal.getInstance(document.getElementById("modalReunion")).hide();
+    if (!idEdicion) localStorage.removeItem(CLAVE_BORRADOR);
+    limpiarFormularioReunion();
 
     // Actualizar vista
     await renderReuniones();

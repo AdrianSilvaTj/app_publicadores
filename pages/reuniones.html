@@ -463,6 +463,9 @@
               >
                 ❌ Cancelar
               </button>
+              <button type="button" class="btn btn-danger" id="btnLimpiarReunion" onclick="limpiarBorradorReunion()" hidden>
+                🧹 Limpiar
+              </button>
               <button type="button" class="btn btn-primary" id="btnEditarReunion" onclick="modoModalReunion(false, '✏️ Editar reunión')" hidden>
                 ✏️ Editar
               </button>
@@ -520,6 +523,31 @@
                   <th>Nombre</th>
                   <th>Grupo</th>
                   <th>Última asig.</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal fade" id="modalUltimasAsig" tabindex="-1" style="z-index: 1065">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content custom-shadow">
+          <div class="modal-header second">
+            <div>
+              <h5 class="modal-title" id="modalUltimasAsigLabel"></h5>
+              <small>Últimas 10 asignaciones</small>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <table class="table table-striped mb-0" id="tablaUltimasAsig">
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Asignación</th>
                 </tr>
               </thead>
               <tbody></tbody>

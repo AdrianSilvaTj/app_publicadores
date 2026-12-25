@@ -1,6 +1,6 @@
 ﻿function limpiarCacheFirebase() {
   Object.keys(localStorage).forEach((key) => {
-    if (key !== "user") {
+    if (key !== "user" && key !== "borrador_reunion") {
       localStorage.removeItem(key);
     }
   });
@@ -140,7 +140,7 @@ async function cargarMenuYScripts() {
       await cargarScript(`${raiz}scripts/configuracion.js`);
       break;
     case "reuniones":
-      await cargarScript(`${raiz}scripts/reuniones.js?v=20261225e`);
+      await cargarScript(`${raiz}scripts/reuniones.js?v=20261225i`);
       break;
     case "tareas":
       await cargarScript(`${raiz}scripts/tareas.js?v=20261021-vista-modal-iconos`);
