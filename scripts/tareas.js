@@ -245,7 +245,7 @@ function crearTarjetaTarea(tarea) {
       <div class="small"><strong>Responsable(s):</strong> ${responsables}</div><div class="small mt-1"><strong>Fecha propuesta:</strong> ${escaparTarea(fechaPropuesta)}</div>${fechaRealizada}
       ${tarea.reunionRelacionadaId ? `<div class="small mt-1"><strong>Reunión relacionada:</strong> ${escaparTarea(reunionRelacionada?.tema || "Reunión no disponible")}</div>` : ""}
       ${recordatorios ? `<div class="mt-3"><strong class="small">Recordatorios</strong><ul class="mb-0 ps-3">${recordatorios}</ul></div>` : ""}
-      ${notas ? `<details class="mt-3"><summary class="small fw-semibold">Notas recientes</summary><ul class="list-group list-group-flush tarea-notas">${notas}</ul></details>` : ""}
+      ${notas ? `<details class="mt-3 tarea-notas-recientes" open><summary class="fw-bold"><span aria-hidden="true">📝</span> Notas recientes <span class="badge rounded-pill text-bg-warning">${Math.min(tarea.notas.length, 3)}</span></summary><ul class="list-group list-group-flush tarea-notas">${notas}</ul></details>` : ""}
       <div class="d-flex flex-wrap gap-2 mt-3"><button class="btn btn-sm btn-outline-secondary" type="button" data-tarea-accion="nota" data-tarea-id="${escaparTarea(tarea.id)}">＋ Añadir nota</button>${puedeCompletar ? `<button class="btn btn-sm btn-success" type="button" data-tarea-accion="realizada" data-tarea-id="${escaparTarea(tarea.id)}">Marcar realizada</button>` : ""}</div>
     </div></section></article>`;
 }

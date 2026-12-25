@@ -14,6 +14,9 @@
 .tarea-card .card-header .btn { white-space: nowrap; }
 .tarea-descripcion { white-space: pre-wrap; overflow-wrap: anywhere; }
 .tarea-recordatorio { font-size: .9rem; }
+.tarea-notas-recientes { background: #fff8e1; border: 1px solid #ffda6a; border-left: .35rem solid #ffc107; border-radius: .5rem; padding: .5rem .75rem; }
+.tarea-notas-recientes summary { color: #664d03; }
+.tarea-notas-recientes .list-group-item { background: transparent; border-color: #ffe69c; }
 .tarea-estado { text-transform: capitalize; }
 .tarea-estado-pendiente { color: #664d03; background: #fff3cd; }
 .tarea-estado-en-curso { color: #084298; background: #cfe2ff; }
