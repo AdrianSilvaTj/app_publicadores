@@ -3,6 +3,8 @@ publicadores = [];
 auxUltimasAsig = [];
 inputDestinoPublicador = null;
 filtroInput = null;
+// Fixed option for assignments without a publisher; it is not a database record.
+const NO_APLICA = { id: "no-aplica", nombre: "No Aplica" };
 
 async function abrirSelectorPublicador(inputId, filtro) {
   inputDestinoPublicador = document.getElementById(inputId);
@@ -324,6 +326,7 @@ function modoModalReunion(soloLectura, titulo) {
 
 /** Empties the meeting form, including what reset() leaves behind. */
 function limpiarFormularioReunion() {
+  auxUltimasAsig = [];
   formReunion.reset();
   formReunion.removeAttribute("data-edicion-id");
   formReunion.querySelectorAll("[data-id]").forEach((campo) => delete campo.dataset.id);
@@ -464,6 +467,7 @@ function nuevaReunion() {
 }
 
 function obtenerPublicador(id) {
+  if (id === NO_APLICA.id) return NO_APLICA;
   return publicadores.find((pub) => pub.id === id);
 }
 
@@ -614,6 +618,24 @@ function renderPublicadoresEnModal(publicadoresFiltr) {
   publicadoresFiltr = ordenarPublicadores(publicadoresFiltr);
   const tbody = document.querySelector("#tablaPublicadoresModal tbody");
   tbody.innerHTML = "";
+
+  // Always first, whatever the search or filters are.
+  const opcionNoAplica = document.createElement("tr");
+  opcionNoAplica.innerHTML = `<td colspan="3">🚫 ${NO_APLICA.nombre}</td>`;
+  opcionNoAplica.style.cursor = "pointer";
+  opcionNoAplica.addEventListener("click", () => {
+    if (inputDestinoPublicador) {
+      inputDestinoPublicador.value = NO_APLICA.nombre;
+      inputDestinoPublicador.dataset.id = NO_APLICA.id;
+      auxUltimasAsig = auxUltimasAsig.filter(
+        (asig) => asig.nueva.asignacion !== inputDestinoPublicador.id
+      );
+    }
+    bootstrap.Modal.getInstance(
+      document.getElementById("modalSeleccionPublicador")
+    ).hide();
+  });
+  tbody.appendChild(opcionNoAplica);
 
   publicadoresFiltr.forEach((pub) => {
     let asignStr = "Sin asignaciones";

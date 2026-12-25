@@ -313,7 +313,7 @@ async function descargarDatosContacto() {
     const snapshot = await db.collection("publicadores").get();
     const publicadores = snapshot.docs
       .map((doc) => ({ id: doc.id, ...doc.data() }))
-      .filter((pub) => Number(pub.grupo) > 0 && pub.nombre !== "No Aplica");
+      .filter((pub) => Number(pub.grupo) > 0);
     const grupos = [...new Set(publicadores.map((pub) => Number(pub.grupo)))].sort((a, b) => a - b);
     const escapar = (valor) => escaparHtml(String(valor || ""));
     raiz.style.cssText = "position:fixed;left:-10000px;top:0;width:196mm;background:#fff";
@@ -398,7 +398,7 @@ async function descargarVaronesPrivilegios() {
     const [snapshot, config] = await Promise.all([db.collection("publicadores").get(), cargarConfiguracionGlobal()]);
     const varones = snapshot.docs
       .map((doc) => doc.data())
-      .filter((pub) => pub.sexo === "M" && pub.nombre !== "No Aplica")
+      .filter((pub) => pub.sexo === "M")
       .sort((a, b) => (a.nombre || "").localeCompare(b.nombre || "", "es"));
 
     // [privilege id, column width, highlighted header]; headers come from the publisher form.
@@ -488,7 +488,6 @@ async function descargarPublicadoresPorCampos() {
     const [snapshot, config] = await Promise.all([db.collection("publicadores").get(), cargarConfiguracionGlobal()]);
     const publicadores = snapshot.docs
       .map((doc) => doc.data())
-      .filter((pub) => pub.nombre !== "No Aplica")
       .sort((a, b) => (a.nombre || "").localeCompare(b.nombre || "", "es"));
 
     // Category names come from the publisher form.

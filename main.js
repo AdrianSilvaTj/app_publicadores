@@ -132,13 +132,13 @@ async function cargarMenuYScripts() {
   // ✅ 5. Script por página
   switch (pagina) {
     case "publicadores":
-      await cargarScript(`${raiz}scripts/publicadores.js?v=20261225l`);
+      await cargarScript(`${raiz}scripts/publicadores.js?v=20261225m`);
       break;
     case "configuracion":
       await cargarScript(`${raiz}scripts/configuracion.js`);
       break;
     case "reuniones":
-      await cargarScript(`${raiz}scripts/reuniones.js?v=20261225d`);
+      await cargarScript(`${raiz}scripts/reuniones.js?v=20261225e`);
       break;
     case "tareas":
       await cargarScript(`${raiz}scripts/tareas.js?v=20261021-vista-modal-iconos`);
