@@ -253,7 +253,9 @@ function descargarTarjetas() {
     return;
   }
 
-  verTarjetasGrupo(grupo, anioServicio, categorias);
+  const incluirAnterior = document.getElementById("agregar-anio-anterior").checked;
+
+  verTarjetasGrupo(grupo, anioServicio, categorias, incluirAnterior);
 }
 
 function editarFilaServicio(btn) {
@@ -1356,9 +1358,14 @@ async function verTarjetaPublicador(id, anioServicioSeleccionado = null) {
 
 /**
  * Opens the cards of a group, keeping only the publisher types in `categorias`
- * (regulares, auxiliares, publicadores, inactivos) by their current status.
+ * (regulares, auxiliares, publicadores, inactivos). The current status comes from
+ * each publisher's latest service report; "auxiliares" means indefinite ones only,
+ * monthly auxiliaries count as publishers.
+ * With `incluirAnterior`, each publisher gets the previous service year card
+ * right before the selected one.
  */
-async function verTarjetasGrupo(grupo, anioServicio, categorias) {
+async function verTarjetasGrupo(grupo, anioServicio, categorias, incluirAnterior = false) {
+  const anios = incluirAnterior ? [anioServicio - 1, anioServicio] : [anioServicio];
   const ventana = obtenerVentanaTarjetas();
 
   if (!ventana) {
@@ -1400,24 +1407,33 @@ async function verTarjetasGrupo(grupo, anioServicio, categorias) {
   ventana.document.close();
 
   // Contenido
-  let publicadores = JSON.parse(
+  const delGrupo = JSON.parse(
     localStorage.getItem("firebase_publicadores") || "[]",
-  ).filter((p) => {
-    if (Number(p.grupo) !== Number(grupo)) return false;
-    const estados = p.estadoEspiritual || [];
-    const auxiliarEnAnio = (p.mesesAuxiliar || []).some((fecha) => {
-      const [anio, mes] = String(fecha).split("-").map(Number);
-      return obtenerAnioServicio(mes, anio) === anioServicio;
-    });
-    const tipo = estados.includes("Inactivo")
-      ? "inactivos"
-      : estados.includes("Precursor regular")
-        ? "regulares"
-        : estados.includes("Precursor auxiliar") || auxiliarEnAnio
-          ? "auxiliares"
-          : "publicadores";
-    return categorias.includes(tipo);
-  });
+  ).filter((p) => Number(p.grupo) === Number(grupo));
+  const hoy = new Date();
+
+  let publicadores = (
+    await Promise.all(
+      delGrupo.map(async (p) => {
+        const informes = await consultarFirebase("servicio", { publicadorId: p.id });
+        const ultimo = informes.sort((a, b) => b.anio - a.anio || b.mes - a.mes)[0];
+        const privilegio = obtenerPrivilegioRegistro(
+          p,
+          ultimo,
+          Number(ultimo?.mes ?? hoy.getMonth() + 1),
+          Number(ultimo?.anio ?? hoy.getFullYear()),
+        );
+        const tipo = !obtenerActivoRegistro(p, ultimo)
+          ? "inactivos"
+          : privilegio === "regular"
+            ? "regulares"
+            : privilegio === "auxiliar"
+              ? "auxiliares"
+              : "publicadores";
+        return categorias.includes(tipo) ? p : null;
+      }),
+    )
+  ).filter(Boolean);
 
   publicadores = ordenarPublicadoresGrupo(publicadores, Number(grupo));
 
@@ -1440,12 +1456,14 @@ async function verTarjetasGrupo(grupo, anioServicio, categorias) {
       contadorEl.textContent = `Generando tarjeta ${i + 1} de ${total}…`;
     }
 
-    const html = await renderTarjetaPublicador(pub.id, anioServicio);
-    htmlTarjetas += `
-      <div class="tarjeta">
-        ${html}
-      </div>
-    `;
+    for (const anio of anios) {
+      const html = await renderTarjetaPublicador(pub.id, anio);
+      htmlTarjetas += `
+        <div class="tarjeta">
+          ${html}
+        </div>
+      `;
+    }
   }
 
   // Renderizar todo
@@ -1483,7 +1501,7 @@ async function verTarjetasGrupo(grupo, anioServicio, categorias) {
 
           html2pdf().set({
             margin: 10,
-            filename: "Tarjetas Grupo ${grupo} ${anioServicio}.pdf",
+            filename: "Tarjetas Grupo ${grupo} ${anios.join("-")}.pdf",
             image: { type: "jpeg", quality: 0.98 },
             html2canvas: {
               scale: 2,

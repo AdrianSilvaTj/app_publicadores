@@ -165,6 +165,10 @@
                     required
                   ></select>
                 </div>
+                <div class="form-check mb-3">
+                  <input class="form-check-input" type="checkbox" id="agregar-anio-anterior" checked />
+                  <label class="form-check-label" for="agregar-anio-anterior">Agregar año anterior</label>
+                </div>
                 <fieldset class="mb-2" onchange="const todos = document.getElementById('filtro-tarjetas-todos'); const opciones = this.querySelectorAll('.filtro-tarjetas'); if (event.target === todos) opciones.forEach((cb) => (cb.checked = todos.checked)); else todos.checked = [...opciones].every((cb) => cb.checked);">
                   <legend class="form-label fs-6 mb-1">Incluir</legend>
                   <div class="form-check">
@@ -177,7 +181,7 @@
                   </div>
                   <div class="form-check">
                     <input class="form-check-input filtro-tarjetas" type="checkbox" id="filtro-tarjetas-auxiliares" value="auxiliares" checked />
-                    <label class="form-check-label" for="filtro-tarjetas-auxiliares">Precursores auxiliares</label>
+                    <label class="form-check-label" for="filtro-tarjetas-auxiliares">Precursores auxiliares indefinidos</label>
                   </div>
                   <div class="form-check">
                     <input class="form-check-input filtro-tarjetas" type="checkbox" id="filtro-tarjetas-publicadores" value="publicadores" checked />
