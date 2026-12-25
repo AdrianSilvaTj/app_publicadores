@@ -51,7 +51,7 @@ async function cargarMenuYScripts() {
   if (menu) {
     menu.innerHTML = `
     <div class="container-fluid">
-      <a class="navbar-brand" href="${raiz}index.html">&#127968; DigitCong</a>
+      <a class="navbar-brand" href="${raiz}index.html">&#127968; DigitCong <span style="font-size: 0.600em;">Inicio</span></a>
       <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Abrir men&#250;">
         <span class="navbar-toggler-icon"></span>
       </button>
