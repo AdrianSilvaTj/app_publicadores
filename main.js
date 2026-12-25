@@ -152,10 +152,10 @@ async function cargarMenuYScripts() {
       await cargarScript(`${raiz}scripts/reuniones-ancianos.js?v=20261021-vista-modal`);
       break;
     case "servicio":
-      await cargarScript(`${raiz}scripts/servicio.js?v=20261225e`);
+      await cargarScript(`${raiz}scripts/servicio.js?v=20261225f`);
       break;
     case "analisis-congregacion":
-      await cargarScript(`${raiz}scripts/servicio.js?v=20261225e`);
+      await cargarScript(`${raiz}scripts/servicio.js?v=20261225f`);
       await cargarScript(`${raiz}scripts/analisis-congregacion.js?v=7`);
       break;
     case "historial-acciones":

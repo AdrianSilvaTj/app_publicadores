@@ -248,12 +248,21 @@ function descargarTarjetas() {
   verTarjetasGrupo(grupo, anioServicio, categorias, incluirAnterior);
 }
 
+/** True when a row differs from what was loaded, optionally ignoring one group. */
+function hayCambiosSinGuardar(grupoIgnorado = null) {
+  return [...document.querySelectorAll("#tablasGrupos tbody input")].some(
+    (input) =>
+      Number(input.closest("tr").dataset.grupo) !== grupoIgnorado &&
+      (input.type === "checkbox" ? input.checked !== input.defaultChecked : input.value !== input.defaultValue),
+  );
+}
+
 function editarFilaServicio(btn) {
   const tr = btn.closest("tr");
 
   tr.querySelectorAll("input").forEach((input) => {
     if (input.type === "checkbox") {
-      input.disabled = input.matches(".svc-auxiliar") && input.dataset.precursor !== "true";
+      input.disabled = input.matches(".svc-auxiliar");
     } else {
       if (input.matches(".svc-horas")) {
         input.disabled = input.dataset.precursor !== "true";
@@ -300,6 +309,16 @@ async function guardarServicioGrupo(grupo) {
 
   if (!mes || !anio) {
     return alert("Selecciona mes y año");
+  }
+
+  if (
+    hayCambiosSinGuardar(grupo) &&
+    !(await confirmarAccion(
+      `Hay cambios sin guardar en otros grupos que se perderán al guardar el grupo ${grupo}.`,
+      { titulo: "Cambios sin guardar", textoConfirmar: "Guardar de todos modos", claseConfirmar: "btn-danger" },
+    ))
+  ) {
+    return;
   }
 
   document.getElementById("bannerPersistente")?.remove();
@@ -353,7 +372,9 @@ async function guardarServicioGrupo(grupo) {
     } else if (data.cursos > 0) {
       data.participo = true;
     }
-    (data.horas > 0 && !(publicador?.estadoEspiritual || []).includes("Precursor regular")) && (data.auxiliar = true);
+    // Without hours there is no auxiliary service; the checkbox cannot be cleared by hand.
+    if (data.horas <= 0) data.auxiliar = false;
+    else if (!(publicador?.estadoEspiritual || []).includes("Precursor regular")) data.auxiliar = true;
     if (!data.participo && !data.notas.toLowerCase().includes("no participó")) {
       data.notas += (data.notas ? " " : "") + "No participó.";
     }
@@ -418,7 +439,8 @@ async function eliminarRegistroServicio(publicadorId, grupo, nombre) {
   const mes = Number(document.getElementById("mes").value);
   const anio = Number(document.getElementById("anio").value);
   const confirmar = await confirmarAccion(
-    `¿Eliminar el registro de servicio de ${nombre} para ${mes}/${anio}? Esta acción no se puede deshacer.`,
+    `¿Eliminar el registro de servicio de ${nombre} para ${mes}/${anio}? Esta acción no se puede deshacer.` +
+      (hayCambiosSinGuardar() ? " También se perderán los cambios sin guardar." : ""),
     {
       titulo: "Eliminar registro de servicio",
       textoConfirmar: "Eliminar",
@@ -463,7 +485,8 @@ async function iniciarPublicadores() {
   for (let grupo = 1; grupo <= grupos; grupo++) {
     filtroGrupo.add(new Option(`Grupo ${grupo}`, String(grupo)));
   }
-  filtroGrupo.addEventListener("change", () => renderPublicadoresPorGrupo(grupos, false));
+  // Only hides cards: rendering again would drop what has not been saved.
+  filtroGrupo.addEventListener("change", buscarPublicador);
 
   // 📅 Ir al mes anterior al actual
   const hoy = new Date();
@@ -479,6 +502,15 @@ async function iniciarPublicadores() {
 
   const selectMes = document.getElementById("mes");
   const selectAnio = document.getElementById("anio");
+
+  // Blocks signs, decimals and exponents in courses and hours, typed or pasted.
+  document.getElementById("tablasGrupos").addEventListener("beforeinput", (event) => {
+    if (event.target.matches('input[type="number"]') && /\D/.test(event.data ?? "")) event.preventDefault();
+  });
+
+  window.addEventListener("beforeunload", (event) => {
+    if (hayCambiosSinGuardar()) event.preventDefault();
+  });
 
   document.getElementById("tablasGrupos").addEventListener("input", (event) => {
     if (!event.target.matches(".svc-horas")) return;
@@ -497,15 +529,25 @@ async function iniciarPublicadores() {
   await renderPublicadoresPorGrupo(grupos);
 
   // 🔁 Eventos
-  document.getElementById("anio").addEventListener("change", () => {
-    localStorage.removeItem("firebase_servicio");
-    renderPublicadoresPorGrupo(grupos);
-  });
-
-  document.getElementById("mes").addEventListener("change", () => {
-    localStorage.removeItem("firebase_servicio");
-    renderPublicadoresPorGrupo(grupos);
-  });
+  ["anio", "mes"].forEach((id) =>
+    document.getElementById(id).addEventListener("change", async () => {
+      const [anioCargado, mesCargado] = document.getElementById("tablasGrupos").dataset.periodo.split("-");
+      if (
+        hayCambiosSinGuardar() &&
+        !(await confirmarAccion("Hay cambios sin guardar que se perderán. ¿Cambiar de periodo?", {
+          titulo: "Cambios sin guardar",
+          textoConfirmar: "Cambiar sin guardar",
+          claseConfirmar: "btn-danger",
+        }))
+      ) {
+        document.getElementById("anio").value = anioCargado;
+        document.getElementById("mes").value = mesCargado;
+        return;
+      }
+      localStorage.removeItem("firebase_servicio");
+      renderPublicadoresPorGrupo(grupos);
+    }),
+  );
 
   setTimeout(() => {
     const groupSelect = document.getElementById("grupo-descarga");
@@ -861,6 +903,9 @@ function renderFilaServicio(pub, index, grupoNumero, grupoPubsServicio) {
     <td data-label="Cursos">
       <input
         type="number"
+        min="0"
+        step="1"
+        inputmode="numeric"
         class="form-control form-control-sm svc-cursos"
         style="width:60px"
         value="${escaparHtml(registro.cursos ?? "")}"
@@ -872,15 +917,17 @@ function renderFilaServicio(pub, index, grupoNumero, grupoPubsServicio) {
       <input
         type="checkbox"
         class="form-check-input svc-auxiliar"
-        data-precursor="${esPrecursor}"
         ${esAuxiliar ? "checked" : ""}
-        ${tieneRegistro || !esAuxiliar ? "disabled" : ""}
+        disabled
       >
     </td>
 
     <td data-label="Horas">
       <input
         type="number"
+        min="0"
+        step="1"
+        inputmode="numeric"
         class="form-control form-control-sm svc-horas"
         data-precursor="${esPrecursor}"
         style="width:60px"
@@ -945,6 +992,7 @@ async function renderPublicadoresPorGrupo(
   const anio = Number(document.getElementById("anio").value);
   const contenedor = document.getElementById("tablasGrupos");
   contenedor.innerHTML = ""; // Limpiar contenido anterior
+  contenedor.dataset.periodo = `${anio}-${mes}`;
   let publicadoresCache = localStorage.getItem("firebase_publicadores");
   let publicadores = [];
   let pubsServicio = [];
